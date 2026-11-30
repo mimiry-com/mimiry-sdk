@@ -3,7 +3,11 @@
 Each release of the Go library and the `mimiry` command. Versions follow semver; before v1.0.0, a
 minor release may change the Go functions, and says so here.
 
-## Unreleased
+## v0.7.0
+
+For platform API 1.2, as v0.6.0. Running commands and copying files need a platform with the
+session gateway (`0.4.0-live.7` on). The Python packages of this release add `mimiry-serverless`:
+`@function`, `.remote()`, `.map()` and `run()` on GPU sessions, built on what is added here.
 
 **Added:**
 - **Run commands and copy files in a session** (RC-473), through the session gateway over SSH,
