@@ -54,3 +54,12 @@ func TestCappedKeepsTheStartAndSaysItCut(t *testing.T) {
 		t.Fatalf("cut %v, kept %d", c.cut, c.b.Len())
 	}
 }
+
+func TestTokenCarriesTheKeyASessionLetsIn(t *testing.T) {
+	f := api(t, func(w http.ResponseWriter, r *http.Request) { t.Errorf("unexpected %s %s", r.Method, r.URL.Path) })
+	_, lines := serve(t, f, `{"v":2,"op":"auth.token"}`)
+	res, _ := last(lines)["result"].(map[string]any)
+	if k, _ := res["authorized_key"].(string); !strings.HasPrefix(k, "ssh-ed25519 ") {
+		t.Fatalf("authorized_key %q", res["authorized_key"])
+	}
+}

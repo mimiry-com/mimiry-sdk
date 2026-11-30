@@ -397,6 +397,10 @@ type tokenResult struct {
 	Email       string    `json:"email,omitempty"`
 	BaseURL     string    `json:"base_url"`
 	Fingerprint string    `json:"fingerprint"`
+	// AuthorizedKey is the signing key's public half, in authorized_keys
+	// form: what a session lets in when it is started with it as
+	// ssh_public_key, as `mimiry session create` does.
+	AuthorizedKey string `json:"authorized_key"`
 }
 
 func authToken(fresh bool) func(*call) (any, error) {
@@ -414,7 +418,15 @@ func authToken(fresh bool) func(*call) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		return tokenResult(*t), nil
+		return tokenResult{
+			AccessToken:   t.AccessToken,
+			ExpiresAt:     t.ExpiresAt,
+			UserID:        t.UserID,
+			Email:         t.Email,
+			BaseURL:       t.BaseURL,
+			Fingerprint:   t.Fingerprint,
+			AuthorizedKey: cl.c.AuthorizedKey(),
+		}, nil
 	}
 }
 

@@ -90,7 +90,7 @@ ends the operation `failed`. `orgs.wait_operation` follows it to the outcome.
 | Op | Params | Result |
 |---|---|---|
 | `describe` | | `{"protocol", "version", "ops", "elevated"}`. Needs no host or key. |
-| `auth.token` | | A valid token, cached or new: `{access_token, expires_at, user_id, email, base_url, fingerprint}`. |
+| `auth.token` | | A valid token, cached or new: `{access_token, expires_at, user_id, email, base_url, fingerprint, authorized_key}`; `authorized_key` is the signing key's public half, to start a session that lets it in (`ssh_public_key`). |
 | `auth.sign_in` | | A new token, whatever is cached. |
 | `auth.sign_out` | | Forgets the cached token. |
 | `sessions.create` | The API's create-session body. | `{id, status, message, status_url}` |
