@@ -16,6 +16,8 @@ minor release may change the Go functions, and says so here.
   - `mimiry rpc`: `sessions.exec`, `sessions.upload`, `sessions.download`, and the error kinds
     `session` and `local` (PROTOCOL.md).
   A session started before the gateway (no published host key) is refused.
+- **`auth.token` (rpc) answers `authorized_key`**, the signing key's public half: a program can
+  start a session that lets the same key in, as `mimiry session create` does.
 
 ## v0.6.0
 
