@@ -96,14 +96,12 @@ func runAuth(e *env, _ *flag.FlagSet, _ []string) error {
 		return err
 	}
 
-	// Remember what worked. Only after a successful sign-in, so a typo is
-	// never saved as the default.
+	// Remember the key that worked for this host. Only after a successful
+	// sign-in, so a typo is never saved. The host itself is recorded by the
+	// sign-in (KnownHosts), never saved as a default.
 	cfg, err := mimiry.LoadConfig()
 	if err != nil {
 		return err
-	}
-	if e.host != "" {
-		cfg.Host = e.host
 	}
 	if e.key != "" {
 		if cfg.Keys == nil {

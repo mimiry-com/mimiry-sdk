@@ -3,6 +3,27 @@
 Each release of the Go library and the `mimiry` command. Versions follow semver; before v1.0.0, a
 minor release may change the Go functions, and says so here.
 
+## v0.8.0
+
+**Changed:**
+- **The host is `platform` unless you name another.** `pip install mimiry` (or the binary), then
+  `mimiry auth --key ~/.ssh/id_ed25519` once: no `--host`, no `MIMIRY_HOST`, no `configure(host=)`
+  in Python. The CLI, the Go library (`ResolveOptions`), Python and `mimiry-serverless` all follow
+  it.
+- **A machine that has signed in to any other host must name the host every time** (`--host`,
+  `MIMIRY_HOST`, or the client's host option): it is refused otherwise, naming the other hosts it
+  used, and never sent to the platform by default. Every host signed in to is recorded in
+  `~/.mimiry/hosts/`; what earlier versions left (a saved default host, keys saved per host,
+  cached tokens) counts too, so a machine already used with another host keeps needing one after
+  the upgrade. In `rpc`, the refusal is `config` / `host_required` (PROTOCOL.md).
+- **`mimiry auth` no longer saves a default host.** It still saves the key for the host it signed
+  in to.
+
+**Added:**
+- **The CLI says which host it talks to**: `Host: platform.mimiry.com` as the first line on stderr,
+  so piped output is unchanged. Not with `--json`, and not from `session proxy` (which runs inside
+  ssh). `mimiry-serverless` names the host in its first line (`session … submitted on …`).
+
 ## v0.7.0
 
 For platform API 1.2, as v0.6.0. Running commands and copying files need a platform with the

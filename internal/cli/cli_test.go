@@ -372,3 +372,35 @@ func TestAvailabilityShowsStock(t *testing.T) {
 		t.Errorf("the out-of-stock row does not read none: %q", lines[2])
 	}
 }
+
+// The host comes first, on stderr, so nobody acts on one host believing it is
+// another; stdout is unchanged and --json leaves it out.
+func TestTheHostIsShownFirstOnStderr(t *testing.T) {
+	f := newFakeAPI(t, `{"sessions":[],"total_count":0,"limit":50,"offset":0}`)
+	want := "Host: " + strings.TrimPrefix(f.host, "http://") + "\n"
+
+	code, out, errOut := f.run(t, "session", "list")
+	if code != 0 || !strings.HasPrefix(errOut, want) || strings.Count(errOut, "Host:") != 1 {
+		t.Fatalf("exit %d, stderr %q: want it to start with %q, once", code, errOut, want)
+	}
+	if strings.Contains(out, "Host:") {
+		t.Errorf("the host line went to stdout: %q", out)
+	}
+	if code, _, errOut := f.run(t, "--json", "session", "list"); code != 0 || strings.Contains(errOut, "Host:") {
+		t.Errorf("--json: exit %d, stderr %q", code, errOut)
+	}
+}
+
+// With no host named, a machine that has signed in elsewhere is told to name one,
+// and which other host it used; it is not sent to the platform.
+func TestNoHostOnAMachineThatUsedTrunkIsRefused(t *testing.T) {
+	newFakeAPI(t, `{}`)
+	if err := os.WriteFile(filepath.Join(os.Getenv("MIMIRY_HOME"), "config.json"), []byte(`{"host":"trunk"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out, errOut bytes.Buffer
+	code := Run(context.Background(), []string{"session", "list"}, strings.NewReader(""), &out, &errOut)
+	if code == 0 || !strings.Contains(errOut.String(), "trunk.mimiry.com") || !strings.Contains(errOut.String(), "--host") {
+		t.Fatalf("exit %d, stderr %q", code, errOut.String())
+	}
+}

@@ -9,12 +9,12 @@ import (
 	"path/filepath"
 )
 
-// Config is what the user chose to remember: a default host, and which key
-// they use on each host. `mimiry auth` writes it; every caller — the CLI, the
+// Config is what the user chose to remember: which key they use on each host.
+// Host is read only as history (KnownHosts); nothing writes it any more. `mimiry auth` writes it; every caller — the CLI, the
 // Python package, a Go program using ResolveOptions — reads it, so a choice
 // made once applies everywhere.
 type Config struct {
-	// Host is the default host, as the user wrote it ("platform").
+	// Host is the default host an earlier version saved. Read only as history.
 	Host string `json:"host,omitempty"`
 	// Keys maps a resolved base URL to the SSH key used there.
 	Keys map[string]string `json:"keys,omitempty"`
@@ -105,16 +105,23 @@ func (c *Config) Save() error {
 // ResolveOptions decides the host and key the way every Mimiry tool does, so
 // they cannot disagree. For each, the first that is set wins:
 //
-//	host: the host argument, MIMIRY_HOST, the saved default
+//	host: the host argument, MIMIRY_HOST, then DefaultHost, but only on a
+//	      machine that has signed in to no other host (else ErrHostRequired)
 //	key:  the key argument, MIMIRY_SSH_KEY, the key saved for that host
 //
-// Tokens are cached on disk (DefaultTokenDir), shared between processes.
+// Tokens are cached on disk (DefaultTokenDir), shared between processes, and
+// every host signed in to is recorded (HostsDir).
 func ResolveOptions(host, key string) (Options, error) {
 	cfg, err := LoadConfig()
 	if err != nil {
 		return Options{}, err
 	}
-	o := Options{Host: firstSet(host, os.Getenv("MIMIRY_HOST"), cfg.Host)}
+	o := Options{Host: firstSet(host, os.Getenv("MIMIRY_HOST"))}
+	if o.Host == "" {
+		if o.Host, err = defaultHost(); err != nil {
+			return Options{}, err
+		}
+	}
 	base, err := ResolveBaseURL(o.Host)
 	if err != nil {
 		return Options{}, err
@@ -124,7 +131,11 @@ func ResolveOptions(host, key string) (Options, error) {
 	if err != nil {
 		return Options{}, err
 	}
-	o.TokenStore = &FileTokenStore{Dir: dir}
+	hosts, err := HostsDir()
+	if err != nil {
+		return Options{}, err
+	}
+	o.TokenStore = &FileTokenStore{Dir: dir, HostsDir: hosts}
 	return o, nil
 }
 

@@ -64,8 +64,9 @@ c, err := mimiry.New(mimiry.Options{
 })
 ```
 
-Or `mimiry.ResolveOptions("", "")`, which takes the host and key from `MIMIRY_HOST` and
-`MIMIRY_SSH_KEY`, then from what `mimiry auth` saved, and caches tokens
+Or `mimiry.ResolveOptions("", "")`, which takes the host from `MIMIRY_HOST`, else `platform`
+(on a machine that has signed in to another host, it refuses and asks for one to be named), and
+the key from `MIMIRY_SSH_KEY`, else the key `mimiry auth` saved for that host. It caches tokens
 in `~/.mimiry/tokens` (`$MIMIRY_HOME/tokens`), shared between processes.
 
 Sign-in is an SSH-signature exchange for a short-lived access token. The client caches the token
@@ -74,7 +75,7 @@ and renews it when needed. It needs no `ssh-keygen` on the machine.
 ## Using the command
 
 ```
-mimiry auth --host platform --key ~/.ssh/id_ed25519      # once; remembers both
+mimiry auth --key ~/.ssh/id_ed25519      # once; remembers the key (the host is platform)
 mimiry availability
 mimiry volume create --name data --size 100 --wait
 mimiry session create nvcr.io/nvidia/pytorch:24.01-py3 \

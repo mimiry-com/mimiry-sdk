@@ -30,6 +30,11 @@ type env struct {
 	// host and key are the global --host / --key values, empty when not given.
 	host, key string
 	json      bool
+	// quiet leaves out the "Host:" line: for commands another program runs
+	// (session proxy runs inside every ssh connection).
+	quiet bool
+	// hostShown is set once the "Host:" line is printed, so it is printed once.
+	hostShown bool
 }
 
 // command is one leaf of the command tree.
@@ -130,7 +135,18 @@ func (e *env) client() (*mimiry.Client, error) {
 		}
 	}
 	o.UserAgent = "mimiry-cli"
-	return mimiry.New(o)
+	c, err := mimiry.New(o)
+	if err != nil {
+		return nil, err
+	}
+	// Say which host this talks to, before anything else, so nobody acts on
+	// one host believing it is another. stderr, so piped output is unchanged;
+	// not with --json, which a program reads.
+	if !e.json && !e.quiet && !e.hostShown {
+		fmt.Fprintf(e.stderr, "Host: %s\n", mimiry.HostName(c.BaseURL()))
+		e.hostShown = true
+	}
+	return c, nil
 }
 
 // printVersion says which build this is. It needs no host or key, so it
@@ -156,8 +172,10 @@ func (e *env) printJSON(v any) error {
 // what to do about it.
 func describeError(err error) string {
 	switch {
+	case errors.Is(err, mimiry.ErrHostRequired):
+		return strings.TrimPrefix(err.Error(), "mimiry: ")
 	case errors.Is(err, mimiry.ErrNoHost):
-		return "no host is set. Pass --host <subdomain|hostname|URL> (e.g. --host platform), set MIMIRY_HOST, or run `mimiry auth --host <host> --key <key>` once to remember it."
+		return "no host is set. Pass --host <subdomain|hostname|URL> (e.g. --host platform) or set MIMIRY_HOST."
 	case errors.Is(err, mimiry.ErrNoKey):
 		return "no SSH key is set for this host. Pass --key <path>, set MIMIRY_SSH_KEY, or run `mimiry auth --key <path>` once to remember it."
 	case errors.Is(err, mimiry.ErrKeyLocked):
@@ -178,7 +196,8 @@ Usage: mimiry [--host <host>] [--key <key>] [--json] <command> [args]
 `
 
 const topFooter = `
-The host and key are taken from --host/--key, then MIMIRY_HOST/MIMIRY_SSH_KEY,
-then what 'mimiry auth' saved. A host is a subdomain (platform), a hostname or a URL.
+The host is --host, then MIMIRY_HOST, then platform; a machine that has signed in to
+any other host must name one. A host is a subdomain (platform), a hostname or a URL.
+The key is --key, then MIMIRY_SSH_KEY, then the key 'mimiry auth' saved for that host.
 'mimiry <command> --help' describes a command.
 `

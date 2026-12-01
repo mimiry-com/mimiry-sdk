@@ -59,6 +59,7 @@ first time, ssh shows the host key's fingerprint: accept it only if it is
 the one 'mimiry session status <id>' shows.`
 
 func runSessionProxy(e *env, _ *flag.FlagSet, args []string) error {
+	e.quiet = true // runs inside every ssh connection; ssh shows its stderr
 	id, err := oneID(args)
 	if err != nil {
 		return err

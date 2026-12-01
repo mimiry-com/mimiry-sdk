@@ -87,6 +87,9 @@ func (m *MemoryTokenStore) Delete(baseURL, fingerprint string) error {
 // both tokens stay valid, which costs one extra exchange and nothing else.
 type FileTokenStore struct {
 	Dir string
+	// HostsDir, when set, records each host a token is saved for (see
+	// KnownHosts): the history that decides whether a host must be named.
+	HostsDir string
 }
 
 func (s *FileTokenStore) path(baseURL, fingerprint string) string {
@@ -137,6 +140,9 @@ func (s *FileTokenStore) Save(t *Token) error {
 	}
 	if err := os.Rename(tmp.Name(), s.path(t.BaseURL, t.Fingerprint)); err != nil {
 		return fmt.Errorf("mimiry: write token cache: %w", err)
+	}
+	if s.HostsDir != "" {
+		return rememberHost(s.HostsDir, t.BaseURL)
 	}
 	return nil
 }

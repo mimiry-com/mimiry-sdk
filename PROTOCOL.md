@@ -45,7 +45,7 @@ Branch on `kind` first:
 | `kind` | Meaning | Also carries |
 |---|---|---|
 | `usage` | The request is wrong: unknown op, bad params, unsupported `v`. | |
-| `config` | No host, no key, a locked key, or a host that is not a host. | `code`: `no_host`, `no_key`, `key_locked`, `key_unavailable` or `invalid_host`. |
+| `config` | No host, no key, a locked key, or a host that is not a host. With no host named, `platform` is used, unless this machine has signed in to another host: then `host_required`. | `code`: `no_host`, `host_required`, `no_key`, `key_locked`, `key_unavailable` or `invalid_host`. |
 | `api` | The API answered with an error. | `status`, plus `code`, the API's own machine code (e.g. `gpu_unavailable`). Then `fields` / `errors` (validation), `retry_after_seconds`, and `details`, the API's whole error body. |
 | `network` | No answer from the API at all. | |
 | `timeout` | `timeout_seconds` ended the call. | |

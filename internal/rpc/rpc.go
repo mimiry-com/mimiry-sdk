@@ -211,6 +211,8 @@ func classify(err error) *Error {
 		e.Details = apiErr.Raw
 	case errors.As(err, &transport):
 		e.Kind = "network"
+	case errors.Is(err, mimiry.ErrHostRequired):
+		e.Kind, e.Code = "config", "host_required"
 	case errors.Is(err, mimiry.ErrNoHost):
 		e.Kind, e.Code = "config", "no_host"
 	case errors.Is(err, mimiry.ErrNoKey):
