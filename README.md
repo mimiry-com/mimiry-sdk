@@ -58,16 +58,26 @@ version is always this repo's.
 ## Using the library
 
 ```go
+o, err := mimiry.ResolveOptions("", "") // the host and key every Mimiry tool would use
+if err != nil {
+	return err
+}
+c, err := mimiry.New(o)
+```
+
+`ResolveOptions` takes the host from its argument, `MIMIRY_HOST`, else `platform` (on a machine
+that has signed in to another host, it refuses and asks for one to be named), and the key from its
+argument, `MIMIRY_SSH_KEY`, else the key `mimiry auth` saved for that host. It caches tokens in
+`~/.mimiry/tokens` (`$MIMIRY_HOME/tokens`), shared between processes.
+
+Or set everything yourself, with no saved state:
+
+```go
 c, err := mimiry.New(mimiry.Options{
 	Host:    "platform",           // a subdomain, hostname or URL
 	KeyPath: "~/.ssh/id_ed25519",  // or its .pub, when the key is in ssh-agent
 })
 ```
-
-Or `mimiry.ResolveOptions("", "")`, which takes the host from `MIMIRY_HOST`, else `platform`
-(on a machine that has signed in to another host, it refuses and asks for one to be named), and
-the key from `MIMIRY_SSH_KEY`, else the key `mimiry auth` saved for that host. It caches tokens
-in `~/.mimiry/tokens` (`$MIMIRY_HOME/tokens`), shared between processes.
 
 Sign-in is an SSH-signature exchange for a short-lived access token. The client caches the token
 and renews it when needed. It needs no `ssh-keygen` on the machine.
