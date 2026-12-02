@@ -76,6 +76,8 @@ var markerRuns = map[string][]string{
 	"org invitation":       {"org", "invitation", "tok-1"},
 	"org accept":           {"org", "accept", "tok-1", "--no-wait"},
 	"org wait":             {"org", "wait", "r-1", "--timeout", "300ms"},
+
+	"ssh register": {"ssh", "register", "--title", "Laptop", "--pairing-code", "ABCD", "--timeout", "300ms"},
 }
 
 // markerRunExceptions: a run whose marker differs from its operations', and why.

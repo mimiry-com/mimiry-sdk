@@ -129,6 +129,10 @@ func jsonFields(t reflect.Type) map[string]bool {
 // that excuses nothing hides the next real one.
 var exceptions = map[string]string{
 	"LogsOptions.timestamps": "deprecated in the document and has no effect; the SDK does not send it",
+
+	"Registration.paired":               "set by the library from the request (a pairing code was sent), not read from the answer",
+	"RegistrationResult.fingerprint":    "the registered key's fingerprint, from the client's own key",
+	"RegistrationResult.authorized_key": "the registered public key, from the client's own key",
 }
 
 func diff(t *testing.T, what string, sdk, doc map[string]bool, used map[string]bool) {
@@ -206,6 +210,9 @@ func TestTypesMatchTheDocument(t *testing.T) {
 		{reflect.TypeFor[InviteRequest](), "org.json", "#/components/schemas/InviteMemberRequest"},
 		{reflect.TypeFor[WindDownRequest](), "org.json", "#/components/schemas/WindDownRequest"},
 		{reflect.TypeFor[OperationAccepted](), "org.json", "#/components/responses/Accepted/content/application~1json/schema"},
+		{reflect.TypeFor[Registration](), "auth.json", "#/components/schemas/RegistrationStarted"},
+		{reflect.TypeFor[RegistrationStatus](), "auth.json", "#/components/schemas/RegistrationStatus"},
+		{reflect.TypeFor[RegistrationResult](), "auth.json", "#/components/schemas/RegistrationCompleted"},
 		{reflect.TypeFor[Operation](), "org.json", "#/paths/~1api~1organizations~1v1~1operations~1{request_id}/get/responses/200/content/application~1json/schema"},
 	}
 	for _, m := range schemas {

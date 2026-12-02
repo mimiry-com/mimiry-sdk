@@ -86,6 +86,13 @@ var markerCalls = map[string]func(context.Context, *Client){
 	"OrgsService.Invitation":       func(ctx context.Context, c *Client) { c.Orgs().Invitation(ctx, "tok-1") },
 	"OrgsService.AcceptInvitation": func(ctx context.Context, c *Client) { c.Orgs().AcceptInvitation(ctx, "tok-1") },
 	"OrgsService.Operation":        func(ctx context.Context, c *Client) { c.Orgs().Operation(ctx, "r-1") },
+
+	"SSHKeysService.StartRegistration": func(ctx context.Context, c *Client) {
+		c.SSHKeys().StartRegistration(ctx, StartRegistrationRequest{Title: "Laptop"})
+	},
+	"SSHKeysService.RegistrationStatus":   func(ctx context.Context, c *Client) { c.SSHKeys().RegistrationStatus(ctx, "reg-1") },
+	"SSHKeysService.CompleteRegistration": func(ctx context.Context, c *Client) { c.SSHKeys().CompleteRegistration(ctx, "reg-1") },
+	"SSHKeysService.CancelRegistration":   func(ctx context.Context, c *Client) { c.SSHKeys().CancelRegistration(ctx, "reg-1") },
 }
 
 // markerDelegates are methods that only repeat another one (the waits poll a
@@ -96,6 +103,9 @@ var markerDelegates = map[string]string{
 	"SessionsService.Dial":           "SessionsService.GatewayTicket", // after Get, which is unmarked too
 	"VolumesService.WaitProvisioned": "VolumesService.Get",
 	"OrgsService.WaitOperation":      "OrgsService.Operation",
+
+	"SSHKeysService.WaitRegistrationVerified": "SSHKeysService.RegistrationStatus",
+	"SSHKeysService.WaitKeyUsable":            "SSHKeysService.StartRegistration", // signs in only; held to the unmarked registration
 }
 
 // markerExceptions: a method whose marker differs from its operations', and why.

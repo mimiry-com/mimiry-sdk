@@ -52,6 +52,7 @@ Branch on `kind` first:
 | `failed` | A wait ended in failure. | `resource`: the session, volume or organisation operation as last read. |
 | `session` | A session could not be used for `sessions.exec`, `upload` or `download`. | `code`: `not_reachable` (not running, started without SSH, or with no published host key), `not_connected` (its machine is not on the gateway yet: retry shortly) or `connection_lost` (the connection ended before the command's exit status: it may or may not have run). |
 | `local` | A local file. | `code`: `file_exists` (a download without `overwrite`). |
+| `registration` | An SSH-key registration cannot be completed: start a new one. | `code`: `gone` (expired, cancelled or unknown), `expired`, `cancelled` or `failed`; `resource`: the registration as last read, when there is one. |
 | `internal` | Anything else, which is a bug. | |
 
 A key that needs a passphrase cannot be unlocked here, because there is nobody to ask. It must be
@@ -133,6 +134,17 @@ ends the operation `failed`. `orgs.wait_operation` follows it to the outcome.
 | `orgs.accept_invitation` | `token` | Accepted. |
 | `orgs.operation` | `id` | `{request_id, status, result, error, created_at, updated_at}`. Kept for 15 minutes. |
 | `orgs.wait_operation` | `id`, `interval_seconds`, `not_found_grace_seconds` | The completed operation; on failure, kind `failed`. |
+| `ssh_keys.register_start` | `title`, `pairing_code`, `client_hint` | `{registration_id, verify_url, expires_at, status_url, paired}`. Needs no key. Show `verify_url`, unless `paired`: then the person confirms in the portal tab that showed the code. |
+| `ssh_keys.register_status` | `id` | `{registration_id, state, expires_at, next_action, verified_user_id, verified_user_email}`. Needs no key. |
+| `ssh_keys.register_wait_verified` | `id`, `interval_seconds` | The registration once the portal confirmed it, naming the account; on an ended one, kind `registration`. Needs no key. Writes progress lines when asked. |
+| `ssh_keys.register_complete` | `id` | Submits the request's key and proves it holds it: `{state, ssh_key_request_id, ssh_key_status_url, fingerprint, authorized_key}`. Check `verified_user_email` first, unless paired: anyone signed in can open a verify URL. |
+| `ssh_keys.register_cancel` | `id` | `{}`. A registration already gone is not an error. |
+| `ssh_keys.wait_usable` | `interval_seconds` | Signs in with the request's key until the platform accepts it (it adds a registered key asynchronously); answers as `auth.sign_in`. Set `timeout_seconds`. |
+
+**SSH-key registration** is a device flow, so it is several calls: `register_start`, then
+`register_wait_verified` while the person confirms in the portal, then `register_complete` and
+`ssh_keys.wait_usable` with `key` naming the key being registered. Only those two use the key, and
+nothing here writes a key file.
 
 `sessions.exec`, `upload` and `download` go through the Mimiry gateway over SSH, signed in with
 the key and checking the session's published host key. Each call opens its own connection.

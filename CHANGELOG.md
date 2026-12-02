@@ -3,6 +3,27 @@
 Each release of the Go library and the `mimiry` command. Versions follow semver; before v1.0.0, a
 minor release may change the Go functions, and says so here.
 
+## Unreleased
+
+For platform API 1.3, which documents SSH-key registration. A platform before it answers the same
+routes; only the document is new.
+
+**Added:**
+- **`mimiry ssh register`** adds an SSH key to your account from the terminal (RC-453): a key you
+  name with `--key`, or a new Ed25519 key `--generate <path>` writes (never over an existing
+  file; the private key 0600). You confirm it in the portal, at the link it prints, with your
+  two-factor code or an emailed code; it shows which account confirmed and asks before adding
+  the key (`--yes` without a terminal). With the portal's pairing code (`--pairing-code`), you
+  confirm in that portal tab. It then signs in with the key, and remembers it for the host if no
+  key is remembered there yet.
+- **The library**: `Client.SSHKeys()` — `StartRegistration`, `RegistrationStatus`,
+  `WaitRegistrationVerified`, `CompleteRegistration` (submits the client's key and signs the
+  challenge in-process), `CancelRegistration`, `WaitKeyUsable`. `ErrRegistrationGone` and
+  `*RegistrationEndedError` say a registration cannot be completed.
+- **`mimiry rpc`**: `ssh_keys.register_start`, `register_status`, `register_wait_verified`,
+  `register_complete`, `register_cancel` and `ssh_keys.wait_usable`, and the error kind
+  `registration` (PROTOCOL.md).
+
 ## v0.8.0
 
 **Changed:**

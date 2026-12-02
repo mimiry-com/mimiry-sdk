@@ -20,7 +20,7 @@ import (
 )
 
 // Files are the documents the SDK implements, in spec/.
-var Files = []string{"compute.json", "org.json"}
+var Files = []string{"auth.json", "compute.json", "org.json"}
 
 // ElevatedExtension marks an operation that needs elevated rights. Its summary
 // ends with Marker; the platform checks that the two agree.

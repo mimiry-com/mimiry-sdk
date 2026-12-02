@@ -76,6 +76,19 @@ var opParams = map[string]string{
 	"orgs.accept_invitation":  `{"token":"tok-1"}`,
 	"orgs.operation":          `{"id":"r-1"}`,
 	"orgs.wait_operation":     `{"id":"r-1"}`,
+
+	"ssh_keys.register_start":         `{"title":"Laptop"}`,
+	"ssh_keys.register_status":        `{"id":"reg-1"}`,
+	"ssh_keys.register_wait_verified": `{"id":"reg-1"}`,
+	"ssh_keys.register_complete":      `{"id":"reg-1"}`,
+	"ssh_keys.register_cancel":        `{"id":"reg-1"}`,
+	"ssh_keys.wait_usable":            `{}`,
+}
+
+// signInOnly are the ops that only sign in, so reach no documented operation
+// beside the token exchange, which the stand-in answers without recording.
+var signInOnly = map[string]string{
+	"ssh_keys.wait_usable": "signs in with the registered key until it is accepted",
 }
 
 // opExceptions: an op whose listing differs from the operations it reaches, and why.
@@ -139,7 +152,7 @@ func TestDescribeListsExactlyTheElevatedOps(t *testing.T) {
 		for _, u := range unknown {
 			t.Errorf("%s called %s, which no document describes", name, u)
 		}
-		if len(reached) == 0 && !strings.HasPrefix(name, "auth.") {
+		if _, ok := signInOnly[name]; !ok && len(reached) == 0 && !strings.HasPrefix(name, "auth.") {
 			t.Errorf("%s reached no documented operation; its params may be refused before any call", name)
 		}
 		elevated := false

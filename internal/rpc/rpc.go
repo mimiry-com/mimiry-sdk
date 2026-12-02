@@ -66,6 +66,8 @@ type Progress struct {
 //	          no published host key), not_connected (its machine is not on the
 //	          gateway yet), connection_lost (no exit status arrived)
 //	local     a local file: file_exists (a download without overwrite)
+//	registration  an SSH-key registration ended: gone (expired by time,
+//	          cancelled, or unknown), expired, cancelled or failed
 //	internal  anything else — a bug
 type Error struct {
 	Kind              string              `json:"kind"`
@@ -188,6 +190,7 @@ func classify(err error) *Error {
 		sFailed   *mimiry.SessionFailedError
 		vFailed   *mimiry.VolumeFailedError
 		oFailed   *mimiry.OperationFailedError
+		rEnded    *mimiry.RegistrationEndedError
 	)
 	e := &Error{Message: err.Error()}
 	switch {
@@ -199,6 +202,10 @@ func classify(err error) *Error {
 		e.Kind, e.Resource = "failed", vFailed.Volume
 	case errors.As(err, &oFailed):
 		e.Kind, e.Resource = "failed", oFailed.Operation
+	case errors.As(err, &rEnded):
+		e.Kind, e.Code, e.Resource = "registration", string(rEnded.Status.State), rEnded.Status
+	case errors.Is(err, mimiry.ErrRegistrationGone):
+		e.Kind, e.Code = "registration", "gone"
 	case errors.Is(err, context.DeadlineExceeded):
 		e.Kind = "timeout"
 	case errors.As(err, &apiErr):
