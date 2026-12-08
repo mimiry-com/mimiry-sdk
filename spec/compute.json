@@ -2143,7 +2143,7 @@
           },
           "gpu": {
             "type": "object",
-            "description": "Selects the machine. At least one of `types`, `family`, `vram_gb`,\n`form_factor`, `architecture`, a vCPU or memory bound, `max_vram_gb`,\n`max_gpu_count` or `priority` is required; the price bounds alone\nare not a selection.\n",
+            "description": "Selects the machine. At least one of `types`, `family`, `vram_gb`,\n`form_factor`, `architecture`, a vCPU or memory bound, `max_vram_gb`,\n`max_gpu_count`, a price bound (`min_hourly_rate`,\n`max_hourly_rate`) or `priority` is required. A price bound alone\npicks the cheapest machine inside it.\n",
             "properties": {
               "types": {
                 "type": "array",
