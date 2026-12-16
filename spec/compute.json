@@ -2488,7 +2488,8 @@
             "type": "string"
           },
           "gpu_count": {
-            "type": "integer"
+            "type": "integer",
+            "description": "GPUs on the machine. Always present; `0` is a machine with no GPU\n(a CPU machine, asked for with `gpu.max_gpu_count: 0`).\n"
           },
           "exit_code": {
             "type": "integer",

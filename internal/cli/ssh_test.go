@@ -195,3 +195,22 @@ func TestSessionExecAndCopyRefuseBeforeCalling(t *testing.T) {
 		}
 	}
 }
+
+// RC-490: the GPU line prints the count the API gives. A machine with no GPU
+// said `CPU × 1` while it was max(count, 1).
+func TestSessionStatusShowsAMachineWithNoGPUAsNone(t *testing.T) {
+	cpu, gpu := "CPU", "H100"
+	for _, c := range []struct {
+		s    *mimiry.Session
+		want string
+	}{
+		{&mimiry.Session{ID: "s-1", GPUType: &cpu, GPUCount: 0}, "none (CPU machine)"},
+		{&mimiry.Session{ID: "s-2", GPUType: &gpu, GPUCount: 8}, "H100 × 8"},
+	} {
+		var out strings.Builder
+		printSession(&out, c.s)
+		if !strings.Contains(out.String(), c.want) || strings.Contains(out.String(), "× 0") {
+			t.Errorf("want %q in:\n%s", c.want, out.String())
+		}
+	}
+}

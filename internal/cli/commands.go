@@ -200,7 +200,13 @@ func printSession(out io.Writer, s *mimiry.Session) {
 	row("Name", s.Name)
 	row("State", stateText(string(s.State), s.Operation))
 	if s.GPUType != nil {
-		row("GPU", fmt.Sprintf("%s × %d", *s.GPUType, max(s.GPUCount, 1)))
+		// The count as the API gives it: 0 is a machine with no GPU (RC-490).
+		// It used to be max(count, 1), which printed a CPU machine as `CPU × 1`.
+		gpu := fmt.Sprintf("%s × %d", *s.GPUType, s.GPUCount)
+		if s.GPUCount == 0 {
+			gpu = "none (" + *s.GPUType + " machine)"
+		}
+		row("GPU", gpu)
 	}
 	// A session with a published host key is reached through the Mimiry
 	// gateway, and its machine's address is not shown. One started before
