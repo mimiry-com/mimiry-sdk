@@ -3,11 +3,11 @@
 Each release of the Go library and the `mimiry` command. Versions follow semver; before v1.0.0, a
 minor release may change the Go functions, and says so here.
 
-## Unreleased
+## v0.9.0
 
-For platform API 1.4, which adds CPU machines chosen by their properties, and 1.3, which
-documents SSH-key registration. Against a platform before 1.4, `--max-gpus 0` and `--cpu-gen` are
-refused with a 400.
+For platform API 1.4 (`platform` runs it since 2026-12-16), which adds CPU machines chosen by
+their properties, and 1.3, which documents SSH-key registration. Against a platform before 1.4,
+`--max-gpus 0` and `--cpu-gen` are refused with a 400.
 
 **Changed:**
 - **`mimiry session create` no longer refuses a request for naming too few selectors**; the
@@ -36,6 +36,11 @@ refused with a 400.
 - **The library**: `GPUSpec.CPUGeneration`; `GPUSpec.MaxGPUCount` pointing at 0 asks for a
   machine with no GPU; `AvailabilityOptions.MaxGPUCount` and `CPUGenerations`;
   `SKU.CPUGeneration`.
+- **Python** (`mimiry-sdk`): `Client.ssh_keys` binds the registration flow (`register_start`,
+  `register_status`, `register_wait_verified`, `register_complete`, `register_cancel`,
+  `wait_usable`) and `RegistrationError` its error kind; `gpus.availability` takes
+  `max_gpu_count` and `cpu_generation`, and `gpu_family` / `form_factor` take lists (as strings
+  the command refused them).
 - **`mimiry rpc`**: `ssh_keys.register_start`, `register_status`, `register_wait_verified`,
   `register_complete`, `register_cancel` and `ssh_keys.wait_usable`, and the error kind
   `registration` (PROTOCOL.md).
