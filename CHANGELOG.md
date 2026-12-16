@@ -12,6 +12,9 @@ refused with a 400.
 **Changed:**
 - **`mimiry session create` no longer refuses a request for naming too few selectors**; the
   platform decides, so a request with only a vCPU or memory bound is sent rather than refused.
+- **A machine with no GPU shows as one**: `mimiry session status` prints "none (CPU machine)"
+  where it printed `CPU × 1`, and `Session.GPUCount` is always encoded, so `--json` keeps
+  `gpu_count: 0`.
 
 **Added:**
 - **`mimiry ssh register`** adds an SSH key to your account from the terminal (RC-453): a key you

@@ -49,8 +49,10 @@ type Session struct {
 	AutoTerminate *AutoTerminate `json:"auto_terminate,omitempty"`
 	ResultStorage string         `json:"result_storage"`
 	GPUType       *string        `json:"gpu_type,omitempty"`
-	GPUCount      int            `json:"gpu_count,omitempty"`
-	ExitCode      *int           `json:"exit_code,omitempty"`
+	// GPUCount is 0 for a machine with no GPU (RC-490); always encoded, as the API
+	// sends it, so `--json` does not drop it.
+	GPUCount int  `json:"gpu_count"`
+	ExitCode *int `json:"exit_code,omitempty"`
 	// StopReason is set when something other than the workload ended the
 	// session: user_requested, timed_out, balance_depleted,
 	// vendor_instance_gone or system_error.

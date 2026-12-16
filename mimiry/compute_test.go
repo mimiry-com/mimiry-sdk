@@ -305,3 +305,14 @@ func TestAvailabilitySendsAZeroGPUCeiling(t *testing.T) {
 		t.Errorf("cpu_generation not decoded: %+v", got[0].SKUs[0])
 	}
 }
+
+// RC-490: a CPU session's gpu_count 0 survives a re-encode (the CLI's --json).
+func TestSessionGPUCountZeroIsEncoded(t *testing.T) {
+	b, err := json.Marshal(Session{ID: "s"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), `"gpu_count":0`) {
+		t.Fatalf("gpu_count 0 dropped: %s", b)
+	}
+}
