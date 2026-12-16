@@ -157,7 +157,8 @@ func TestSSHRegisterAsksBeforeAddingToTheAccountThatConfirmed(t *testing.T) {
 	if code == 0 {
 		t.Fatalf("a link-confirmed key was added without asking\nstdout: %s", out)
 	}
-	if !strings.Contains(errOut, "https://portal.test/verify/reg-1") || !strings.Contains(errOut, "Confirmed in the portal by user@example.com") {
+	if !strings.Contains(errOut, "https://portal.test/verify/reg-1") || !strings.Contains(errOut, "Approved in the portal by user@example.com") ||
+		!strings.Contains(errOut, "come back here") {
 		t.Fatalf("stderr: %s", errOut)
 	}
 	if !strings.Contains(errOut, "--yes") || !strings.Contains(errOut, "is not on your account") {

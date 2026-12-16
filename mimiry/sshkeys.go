@@ -92,6 +92,10 @@ type RegistrationStatus struct {
 	// confirmed it for, once it has. The key will be added to that account.
 	VerifiedUserID    string `json:"verified_user_id,omitempty"`
 	VerifiedUserEmail string `json:"verified_user_email,omitempty"`
+	// Title and ClientHint are what the client gave when it started the
+	// registration; the portal shows them to the person confirming.
+	Title      string `json:"title,omitempty"`
+	ClientHint string `json:"client_hint,omitempty"`
 }
 
 // RegistrationResult is a completed registration. The key is added to the

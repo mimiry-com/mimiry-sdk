@@ -3,6 +3,21 @@
 Each release of the Go library and the `mimiry` command. Versions follow semver; before v1.0.0, a
 minor release may change the Go functions, and says so here.
 
+## Unreleased
+
+For platform API 1.5, which adds the key's `title` and `client_hint` to a registration's status
+(the portal shows them to the person approving). Older platforms omit them; nothing else changes.
+
+**Changed:**
+- `mimiry ssh register` (without `--pairing-code`): the question after the portal approval now
+  asks whether the account that approved is yours ("Is <email> your account?"), not whether to
+  add the key. Your two-factor code in the portal is the approval; the question is the check that
+  nobody else approved your link with their account. The link message says to come back to the
+  terminal.
+
+**Added:**
+- `RegistrationStatus.Title` and `.ClientHint`.
+
 ## v0.9.0
 
 For platform API 1.4 (`platform` runs it since 2026-12-16), which adds CPU machines chosen by

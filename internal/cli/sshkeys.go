@@ -36,7 +36,7 @@ func init() {
 				fs.String("title", "", "the key's name on your account")
 				fs.String("generate", "", "create a new Ed25519 key at this path, and register it")
 				fs.String("pairing-code", "", "the code the portal shows, when you started from the portal")
-				fs.Bool("yes", false, "add the key without asking which account it goes to")
+				fs.Bool("yes", false, "do not ask to check the account that approved (for scripts)")
 				fs.Duration("timeout", 10*time.Minute, "give up waiting for the portal after this long")
 			},
 			run: runSSHRegister,
@@ -49,9 +49,11 @@ The key is the one --key names (a private key, or its .pub when ssh-agent
 holds it), or a new one --generate creates. --generate refuses a path that
 exists, and writes the private key readable only by you.
 
-Without --pairing-code, this prints a link: open it, sign in, and confirm
-with your two-factor code (or a code sent by email). The command then shows
-which account confirmed, and asks before adding the key to it.
+Without --pairing-code, this prints a link: open it, sign in, and approve
+with your two-factor code (or a code sent by email). Then come back here: the
+command shows which account approved, and asks you to check it is yours before
+the key goes to it. Anyone signed in can open the link, so this is where
+you would notice someone else's account.
 
 With --pairing-code, it pairs with the portal tab that showed the code, and
 you confirm there.
@@ -130,7 +132,7 @@ func runSSHRegister(e *env, fs *flag.FlagSet, args []string) (err error) {
 	if reg.Paired {
 		fmt.Fprintf(e.stderr, "\nPaired with the portal. Confirm there, in the tab that showed the code.\nWaiting…\n")
 	} else {
-		fmt.Fprintf(e.stderr, "\nOpen this link, sign in, and confirm with your two-factor code:\n\n  %s\n\nWaiting…\n", reg.VerifyURL)
+		fmt.Fprintf(e.stderr, "\nOpen this link, sign in, and approve with your two-factor code:\n\n  %s\n\nThen come back here to check the account. Waiting…\n", reg.VerifyURL)
 	}
 
 	wctx, cancel := contextWithTimeout(e.ctx, timeout)
@@ -151,15 +153,19 @@ func runSSHRegister(e *env, fs *flag.FlagSet, args []string) (err error) {
 		if who == "" {
 			return errors.New("the server did not say which account confirmed the registration; the key was not added")
 		}
-		fmt.Fprintf(e.stderr, "\nConfirmed in the portal by %s.\n", who)
+		fmt.Fprintf(e.stderr, "\nApproved in the portal by %s.\n", who)
 		if !yes {
 			if !term.IsTerminal(int(os.Stdin.Fd())) {
 				return errors.New("there is no terminal to ask on: pass --yes to add the key to " + who)
 			}
-			fmt.Fprintf(e.stderr, "Add the key to %s? [y/N] ", who)
+			// RC-453 (owner, 12-16): the code in the portal is the account's
+			// consent; this asks the person at the terminal a different
+			// question, whether that account is theirs. A key added to
+			// someone else's account signs this terminal in to it.
+			fmt.Fprintf(e.stderr, "Is %s your account? The key goes to it. [y/N] ", who)
 			answer, _ := bufio.NewReader(e.stdin).ReadString('\n')
 			if a := strings.ToLower(strings.TrimSpace(answer)); a != "y" && a != "yes" {
-				return errors.New("cancelled; the key was not added")
+				return errors.New("cancelled; the key was not added. If that is not your account, someone else opened your link: run the command again, and keep the new link to yourself")
 			}
 		}
 	}
