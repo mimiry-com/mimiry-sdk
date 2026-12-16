@@ -309,6 +309,11 @@ type AvailabilityOptions struct {
 	Full bool `json:"full,omitzero"`
 	// IncludeCPU lists machines without GPUs too.
 	IncludeCPU bool `json:"include_cpu,omitzero"`
+	// MaxGPUCount caps the GPUs per machine; a pointer to 0 lists machines
+	// with no GPU, and only those.
+	MaxGPUCount *int `json:"max_gpu_count,omitempty"`
+	// CPUGenerations narrows to ROME, MILAN, GENOA or TURIN.
+	CPUGenerations []string `json:"cpu_generation,omitempty"`
 }
 
 func (o AvailabilityOptions) query() url.Values {
@@ -342,6 +347,10 @@ func (o AvailabilityOptions) query() url.Values {
 	if o.IncludeCPU {
 		q.Set("include_cpu", "true")
 	}
+	if o.MaxGPUCount != nil {
+		q.Set("max_gpu_count", strconv.Itoa(*o.MaxGPUCount))
+	}
+	setCSV(q, "cpu_generation", o.CPUGenerations)
 	return q
 }
 

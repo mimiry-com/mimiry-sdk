@@ -356,6 +356,9 @@ func availabilityFlags(fs *flag.FlagSet) {
 	fs.Float64("max-rate", 0, "maximum price, EUR per hour")
 	fs.Float64("min-rate", 0, "minimum price, EUR per hour")
 	fs.Bool("all", false, "include models with no stock")
+	fs.Var(&optInt{}, "max-gpus", "at most this many GPUs per machine; 0 lists machines with no GPU (CPU machines)")
+	fs.String("cpu-gen", "", "comma-separated CPU generations: ROME, MILAN, GENOA, TURIN")
+	fs.Bool("include-cpu", false, "list machines with no GPU alongside GPU machines")
 }
 
 func runAvailability(e *env, fs *flag.FlagSet, _ []string) error {
@@ -369,6 +372,9 @@ func runAvailability(e *env, fs *flag.FlagSet, _ []string) error {
 		MinGPUCount:        intFlag(fs, "min-gpus"),
 		Location:           fs.Lookup("location").Value.String(),
 		IncludeUnavailable: boolFlag(fs, "all"),
+		IncludeCPU:         boolFlag(fs, "include-cpu"),
+		MaxGPUCount:        optIntFlag(fs, "max-gpus"),
+		CPUGenerations:     csv(fs, "cpu-gen"),
 	}
 	if r := floatFlag(fs, "max-rate"); r > 0 {
 		o.MaxHourlyRate = &r
@@ -391,11 +397,20 @@ func runAvailability(e *env, fs *flag.FlagSet, _ []string) error {
 				continue
 			}
 			fmt.Fprintf(w, "%s\t%d GB\t%.4f %s/h\t%s\t%s\t%d\t%d\t%d GB\t%s\t%s\n", m.Name, m.VRAMGB, s.FromHourlyRate,
-				s.Currency, s.SKU, s.Architecture, s.GPUCount, s.VCPUs, s.MemoryGB, stockText(s.Available),
+				s.Currency, s.SKU, archText(s), s.GPUCount, s.VCPUs, s.MemoryGB, stockText(s.Available),
 				strings.Join(listingLocations(s), ","))
 		}
 	}
 	return w.Flush()
+}
+
+// archText is the generation of the machine's compute: the GPU architecture,
+// or, on a machine with no GPU, its CPU generation (the SKU's same slot).
+func archText(s mimiry.SKU) string {
+	if s.GPUCount == 0 && s.CPUGeneration != "" {
+		return s.CPUGeneration
+	}
+	return s.Architecture
 }
 
 // stockText says whether a SKU can be bought now. With --all an out-of-stock
@@ -576,4 +591,30 @@ func floatFlag(fs *flag.FlagSet, name string) float64 {
 
 func boolFlag(fs *flag.FlagSet, name string) bool {
 	return fs.Lookup(name).Value.(flag.Getter).Get().(bool)
+}
+
+// optInt is an int flag that knows whether it was set, so 0 can be a value:
+// --max-gpus 0 is "no GPU", which an unset flag must never mean.
+type optInt struct{ v *int }
+
+func (o *optInt) String() string {
+	if o == nil || o.v == nil {
+		return ""
+	}
+	return strconv.Itoa(*o.v)
+}
+
+func (o *optInt) Set(s string) error {
+	n, err := strconv.Atoi(s)
+	if err != nil {
+		return fmt.Errorf("%q is not a whole number", s)
+	}
+	o.v = &n
+	return nil
+}
+
+func (o *optInt) Get() any { return o.v }
+
+func optIntFlag(fs *flag.FlagSet, name string) *int {
+	return fs.Lookup(name).Value.(*optInt).v
 }

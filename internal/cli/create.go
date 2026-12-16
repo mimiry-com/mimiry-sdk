@@ -28,7 +28,11 @@ func sessionCreateFlags(fs *flag.FlagSet) {
 	fs.Float64("max-rate", 0, "maximum price, EUR per hour")
 	fs.Float64("min-rate", 0, "minimum price, EUR per hour")
 	fs.Int("min-memory", 0, "minimum host memory, GB")
+	fs.Int("max-memory", 0, "maximum host memory, GB")
 	fs.Int("min-vcpus", 0, "minimum vCPUs")
+	fs.Int("max-vcpus", 0, "maximum vCPUs")
+	fs.Var(&optInt{}, "max-gpus", "at most this many GPUs; 0 asks for a machine with no GPU (a CPU machine)")
+	fs.String("cpu-gen", "", "comma-separated CPU generations to accept: ROME, MILAN, GENOA, TURIN")
 	fs.String("command", "", "command to run in the container")
 	fs.Var(&multi{}, "env", "environment variable NAME=VALUE (repeatable)")
 	fs.Var(&multi{}, "volume", "mount a volume, NAME:PATH (repeatable)")
@@ -45,7 +49,13 @@ func sessionCreateFlags(fs *flag.FlagSet) {
 const sessionCreateHelp = `
 Without --ssh-key-id or --ssh-public-key, the key you sign in with is the one
 that may log in to the session. At least one of --gpu, --family, --vram,
---max-rate or --min-rate is needed to choose a machine.
+--max-gpus, --cpu-gen, a vCPU, memory or price bound is needed to choose a
+machine.
+
+A machine with no GPU (a CPU machine) is chosen only when asked for:
+  mimiry session create ubuntu:24.04 --name build --max-gpus 0 \
+      --min-vcpus 16 --max-vcpus 16 --cpu-gen TURIN
+'mimiry availability --max-gpus 0' lists them.
 
 Organisations: a session that mounts volumes belongs to the organisation that
 owns them; without volumes it is your own. Pass --org with --volume when you
@@ -119,10 +129,17 @@ func sessionRequest(fs *flag.FlagSet, image string) (mimiry.CreateSessionRequest
 	if n := intFlag(fs, "min-vcpus"); n > 0 {
 		req.GPU.MinVCPUs = &n
 	}
-	if len(req.GPU.Types)+len(req.GPU.Family)+len(req.GPU.VRAMGB) == 0 &&
-		req.GPU.MaxHourlyRate == nil && req.GPU.MinHourlyRate == nil {
-		return req, usage("choose a machine with --gpu, --family, --vram, --max-rate or --min-rate")
+	if n := intFlag(fs, "max-memory"); n > 0 {
+		req.GPU.MaxMemoryGB = &n
 	}
+	if n := intFlag(fs, "max-vcpus"); n > 0 {
+		req.GPU.MaxVCPUs = &n
+	}
+	req.GPU.MaxGPUCount = optIntFlag(fs, "max-gpus")
+	req.GPU.CPUGeneration = csv(fs, "cpu-gen")
+	// Which selectors are enough, and what a zero ceiling means, is the API's
+	// to decide (Convention 51): the CLI used to refuse here on a list of its
+	// own, which turned away a vCPU-only request the API accepts.
 
 	if cmd := fs.Lookup("command").Value.String(); cmd != "" {
 		req.Command = &cmd

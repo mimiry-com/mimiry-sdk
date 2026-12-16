@@ -144,16 +144,26 @@ type Image struct {
 }
 
 // GPUSpec selects the machine. At least one selector must be set: Types, a
-// criterion (Family, VRAMGB, FormFactor, Architecture), a bound, or Priority.
+// criterion (Family, VRAMGB, FormFactor, Architecture, CPUGeneration), a
+// bound, or Priority.
+//
+// A machine with no GPU (a CPU machine) is chosen only when asked for: set
+// MaxGPUCount to 0, leave Count unset, and narrow with the vCPU and memory
+// bounds and CPUGeneration.
 type GPUSpec struct {
 	Types        []string `json:"types,omitempty"`
 	Family       []string `json:"family,omitempty"`
 	VRAMGB       []int    `json:"vram_gb,omitempty"`
 	FormFactor   []string `json:"form_factor,omitempty"`
 	Architecture []string `json:"architecture,omitempty"`
+	// CPUGeneration is ROME, MILAN, GENOA or TURIN. Today only machines with
+	// no GPU state one.
+	CPUGeneration []string `json:"cpu_generation,omitempty"`
 
-	// Count is the number of GPUs; 0 means 1.
-	Count       int  `json:"count,omitempty"`
+	// Count is the number of GPUs; 0 means 1, or none when MaxGPUCount is 0.
+	Count int `json:"count,omitempty"`
+	// MaxGPUCount caps the GPUs per machine; a pointer to 0 asks for a
+	// machine with no GPU.
 	MaxGPUCount *int `json:"max_gpu_count,omitempty"`
 	MaxVRAMGB   *int `json:"max_vram_gb,omitempty"`
 	MinVCPUs    *int `json:"min_vcpus,omitempty"`
@@ -289,7 +299,9 @@ type ProviderPrice struct {
 type SKU struct {
 	SKU string `json:"sku"`
 	// Architecture is the silicon generation, "-" when unknown.
-	Architecture   string    `json:"architecture"`
+	Architecture string `json:"architecture"`
+	// CPUGeneration is ROME, MILAN, GENOA or TURIN, on machines with no GPU.
+	CPUGeneration  string    `json:"cpu_generation,omitempty"`
 	GPUCount       int       `json:"gpu_count"`
 	VCPUs          int       `json:"vcpus"`
 	MemoryGB       int       `json:"memory_gb"`

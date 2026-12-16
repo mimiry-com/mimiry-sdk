@@ -283,3 +283,25 @@ func TestIsNotFound(t *testing.T) {
 		t.Fatal("IsNotFound(non-API error) = true")
 	}
 }
+
+// CPU machines by the tuple (API 1.4): a zero ceiling is sent as 0, not dropped
+// as unset, and the generations travel as one comma list.
+func TestAvailabilitySendsAZeroGPUCeiling(t *testing.T) {
+	c := computeClient(t, func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		if q.Get("max_gpu_count") != "0" || q.Get("cpu_generation") != "TURIN,GENOA" {
+			t.Errorf("query %q", r.URL.RawQuery)
+		}
+		io.WriteString(w, `{"gpu_models":[{"name":"CPU","skus":[{"sku":"CPU_TURIN_16V_64M","architecture":"-","cpu_generation":"TURIN","gpu_count":0}]}]}`)
+	})
+	zero := 0
+	got, err := c.GPUs().Availability(context.Background(), AvailabilityOptions{
+		MaxGPUCount: &zero, CPUGenerations: []string{"TURIN", "GENOA"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got[0].SKUs[0].CPUGeneration != "TURIN" {
+		t.Errorf("cpu_generation not decoded: %+v", got[0].SKUs[0])
+	}
+}

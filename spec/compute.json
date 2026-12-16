@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Mimiry Compute API",
-    "version": "1.3",
+    "version": "1.4",
     "description": "GPU compute session management and billing API for the Mimiry platform.\nLaunch GPU-powered compute sessions, manage SSH access, and track billing.\n\n## Authentication\n\nMost endpoints require a JWT Bearer token obtained via SSH signature exchange\n(`POST /api/auth/v1/token`) or portal login. The **GPU Availability** and\n**GPU Catalog** endpoints are public and require no authentication.\n\n## Sessions\n\nSessions have two dimensions:\n\n- **`state`** (where the session is): `submitted` → `provisioned` →\n  `booting` → `setting_up` → `pulling_image` → `running`. A session whose\n  container has exited is `exited` (the outcome is in `exit_code`); one\n  whose workload is over while its machine is kept is `idle`. Ending\n  passes through `terminating` to `terminated`. A step that fails stops\n  in `provision_failed`, `boot_failed`, `setup_failed`, `pull_failed` or\n  `start_failed`. Every state except `terminated` and `provision_failed`\n  has a machine behind it and is billed. Only a live session can be\n  terminated: `submitted`, `provisioned`, `booting`, `boot_failed`,\n  `setting_up`, `setup_failed`, `pulling_image`, `pull_failed`,\n  `start_failed`, `running` and `idle`. Terminating any other answers\n  `400 invalid_state`.\n- **`operation`** (what is happening now): `provisioning`,\n  `starting__setting_up`, `starting__pulling_image`,\n  `starting__starting_container`, `stopping__stopping_container`,\n  `terminating`. Absent when nothing is in progress.\n\nSSH access is enabled by default. While a session is `running`, its SSH\nconnection details are included in the response.\n\n## Billing\n\nSessions are billed per-GPU-hour from the authenticated user's credit\nbalance. All prices are in **EUR**. Check your balance before launching\nsessions. Credits are added to your account by Mimiry.\n\nMoney is sent as JSON numbers, rounded where it leaves the platform:\namounts (balances, transactions, required funds) to the cent, and rates\n(`hourly_rate`, `from_hourly_rate`, `rate_per_gb_hour`) to 6 decimal\nplaces. Do arithmetic on them in decimal, not binary floating point.\n\n## Async Operations\n\nCreating or terminating a session, and creating, extending or deleting a\nvolume, return `202 Accepted` with an absolute `status_url`. Poll it for\nthe outcome.\n\n## Errors\n\nAn error body is `{\"error\": \"<code>\", \"message\": \"<text>\"}`. The code is\nlower-case and stable (`unauthorized`, `not_found`, `validation_failed`,\n…); the message is for people and may change. Some errors add fields:\n`validation_failed` lists `errors[]` of `{field, message}`, and\n`insufficient_balance` and `quota_exceeded` carry their figures.\n\nA `404` with a JSON body means the resource was not found. A path or method\nthat does not exist answers `404` with the plain-text body\n`404 page not found` once you are signed in, and `401` before.\n",
     "contact": {
       "name": "Mimiry Platform",
@@ -209,7 +209,29 @@
               "type": "boolean",
               "default": false
             },
-            "description": "Include machines with no GPU. Only the exact value `true` includes\nthem.\n"
+            "description": "Include machines with no GPU alongside GPU machines. Only the exact\nvalue `true` includes them. Machines with no GPU are never listed\nunless asked for, here or by `max_gpu_count=0`.\n"
+          },
+          {
+            "name": "max_gpu_count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 8
+            },
+            "description": "Only machines with at most this many GPUs. **`0` lists machines with\nno GPU (CPU machines) and only those**: the same value that buys one\non session create (`gpu.max_gpu_count: 0`). A value that is not a\nwhole number from 0 to 8 returns **400**.\n",
+            "example": 0
+          },
+          {
+            "name": "cpu_generation",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Only machines of these CPU generations, comma-separated: `ROME`,\n`MILAN`, `GENOA`, `TURIN` (case-insensitive). A machine whose\ngeneration is not known never matches; today the generation is\nknown for machines with no GPU, so combine it with\n`max_gpu_count=0`. An unknown value returns **400**, naming the\nallowed ones.\n",
+            "example": "TURIN"
           },
           {
             "name": "detail",
@@ -1982,13 +2004,18 @@
         "properties": {
           "sku": {
             "type": "string",
-            "description": "The machine's identity: canonical name, an architecture segment for\nfamilies that span generations, then GPU count (`X`), vCPUs (`V`)\nand memory in GB (`M`), and `_CC` when confidential.\n",
+            "description": "The machine's name, rendered from its properties: canonical name,\nan architecture segment for families that span generations (for a\nmachine with no GPU, its CPU generation), then GPU count (`X`,\nabsent with no GPU), vCPUs (`V`) and memory in GB (`M`), and `_CC`\nwhen confidential. Examples: `H100_80G_SXM_1X_30V_120M`,\n`CPU_TURIN_16V_64M`. Read the properties below rather than parsing it.\n",
             "example": "H100_80G_SXM_1X_30V_120M"
           },
           "architecture": {
             "type": "string",
             "description": "Silicon generation (`AMPERE`, `ADA`, `HOPPER`, `BLKWL`, `VOLTA`, `TURING`), or `-` when unknown.",
             "example": "HOPPER"
+          },
+          "cpu_generation": {
+            "type": "string",
+            "description": "CPU generation (`ROME`, `MILAN`, `GENOA`, `TURIN`), present on\nmachines with no GPU. Where a machine may be either of two\ngenerations, the older is given: it is at least that.\n",
+            "example": "TURIN"
           },
           "gpu_count": {
             "type": "integer"
@@ -2143,7 +2170,7 @@
           },
           "gpu": {
             "type": "object",
-            "description": "Selects the machine. At least one of `types`, `family`, `vram_gb`,\n`form_factor`, `architecture`, a vCPU or memory bound, `max_vram_gb`,\n`max_gpu_count`, a price bound (`min_hourly_rate`,\n`max_hourly_rate`) or `priority` is required. A price bound alone\npicks the cheapest machine inside it.\n",
+            "description": "Selects the machine. At least one of `types`, `family`, `vram_gb`,\n`form_factor`, `architecture`, `cpu_generation`, a vCPU or memory\nbound, `max_vram_gb`, `max_gpu_count`, a price bound\n(`min_hourly_rate`, `max_hourly_rate`) or `priority` is required. A\nprice bound alone picks the cheapest machine inside it.\n\n**A machine with no GPU (a CPU machine)** is chosen only when asked\nfor: set `max_gpu_count: 0`, and narrow with `min_vcpus` /\n`max_vcpus`, `min_memory_gb` / `max_memory_gb` and\n`cpu_generation`. Leave `count` unset. Example:\n`{\"max_gpu_count\": 0, \"min_vcpus\": 16, \"max_vcpus\": 16,\n\"cpu_generation\": [\"TURIN\"]}`.\n",
             "properties": {
               "types": {
                 "type": "array",
@@ -2199,18 +2226,28 @@
                   "hopper"
                 ]
               },
+              "cpu_generation": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Acceptable CPU generations: `ROME`, `MILAN`, `GENOA`, `TURIN`\n(case-insensitive). A machine whose generation is not known\nnever matches; today that is every GPU machine. An unknown value\nreturns **400**, naming the allowed ones.\n",
+                "example": [
+                  "TURIN"
+                ]
+              },
               "count": {
                 "type": "integer",
                 "minimum": 1,
                 "maximum": 8,
                 "default": 1,
-                "description": "Minimum number of GPUs on the machine. For an exact count, also\nset `max_gpu_count` to the same value.\n"
+                "description": "Minimum number of GPUs on the machine. For an exact count, also\nset `max_gpu_count` to the same value. Leave it unset when\nasking for a machine with no GPU; a count there returns **400**.\n"
               },
               "max_gpu_count": {
                 "type": "integer",
-                "minimum": 1,
+                "minimum": 0,
                 "maximum": 8,
-                "description": "Maximum number of GPUs on the machine; not below `count`."
+                "description": "Maximum number of GPUs on the machine; not below `count`. **`0`\nasks for a machine with no GPU** (a CPU machine), the only way\none is chosen besides naming `CPU` in `types`.\n"
               },
               "max_vram_gb": {
                 "type": "integer",

@@ -5,8 +5,13 @@ minor release may change the Go functions, and says so here.
 
 ## Unreleased
 
-For platform API 1.3, which documents SSH-key registration. A platform before it answers the same
-routes; only the document is new.
+For platform API 1.4, which adds CPU machines chosen by their properties, and 1.3, which
+documents SSH-key registration. Against a platform before 1.4, `--max-gpus 0` and `--cpu-gen` are
+refused with a 400.
+
+**Changed:**
+- **`mimiry session create` no longer refuses a request for naming too few selectors**; the
+  platform decides, so a request with only a vCPU or memory bound is sent rather than refused.
 
 **Added:**
 - **`mimiry ssh register`** adds an SSH key to your account from the terminal (RC-453): a key you
@@ -20,6 +25,14 @@ routes; only the document is new.
   `WaitRegistrationVerified`, `CompleteRegistration` (submits the client's key and signs the
   challenge in-process), `CancelRegistration`, `WaitKeyUsable`. `ErrRegistrationGone` and
   `*RegistrationEndedError` say a registration cannot be completed.
+- **CPU machines, chosen like any other machine** (API 1.4): `mimiry availability --max-gpus 0`
+  lists machines with no GPU, `--cpu-gen ROME|MILAN|GENOA|TURIN` narrows to a CPU generation, and
+  `--include-cpu` lists them alongside GPU machines; the ARCH column shows a CPU machine's
+  generation. `mimiry session create --max-gpus 0 --min-vcpus 16 --max-vcpus 16 --cpu-gen TURIN`
+  starts one. `session create` also gains `--max-vcpus` and `--max-memory`.
+- **The library**: `GPUSpec.CPUGeneration`; `GPUSpec.MaxGPUCount` pointing at 0 asks for a
+  machine with no GPU; `AvailabilityOptions.MaxGPUCount` and `CPUGenerations`;
+  `SKU.CPUGeneration`.
 - **`mimiry rpc`**: `ssh_keys.register_start`, `register_status`, `register_wait_verified`,
   `register_complete`, `register_cancel` and `ssh_keys.wait_usable`, and the error kind
   `registration` (PROTOCOL.md).

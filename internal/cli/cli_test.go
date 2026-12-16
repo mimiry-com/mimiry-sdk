@@ -26,6 +26,7 @@ import (
 type request struct {
 	Method, Path string
 	Body         map[string]any
+	Query        string
 }
 
 // fakeAPI answers sign-in and records every other request, answering it with
@@ -57,7 +58,7 @@ func newFakeAPI(t *testing.T, reply string) *fakeAPI {
 		var body map[string]any
 		json.NewDecoder(r.Body).Decode(&body)
 		f.mu.Lock()
-		f.reqs = append(f.reqs, request{r.Method, r.URL.Path, body})
+		f.reqs = append(f.reqs, request{r.Method, r.URL.Path, body, r.URL.RawQuery})
 		f.mu.Unlock()
 		io.WriteString(w, reply)
 	}))
@@ -173,7 +174,6 @@ func TestSessionCreateRefusesBeforeCalling(t *testing.T) {
 	for name, args := range map[string][]string{
 		"no image":          {"--name", "n", "--gpu", "A100"},
 		"no name":           {"img", "--gpu", "A100"},
-		"no machine":        {"img", "--name", "n"},
 		"bad vram":          {"img", "--name", "n", "--vram", "big"},
 		"bad env":           {"img", "--name", "n", "--gpu", "A", "--env", "NOEQUALS"},
 		"env without name":  {"img", "--name", "n", "--gpu", "A", "--env", "=x"},
@@ -402,5 +402,64 @@ func TestNoHostOnAMachineThatUsedTrunkIsRefused(t *testing.T) {
 	code := Run(context.Background(), []string{"session", "list"}, strings.NewReader(""), &out, &errOut)
 	if code == 0 || !strings.Contains(errOut.String(), "trunk.mimiry.com") || !strings.Contains(errOut.String(), "--host") {
 		t.Fatalf("exit %d, stderr %q", code, errOut.String())
+	}
+}
+
+// A machine with no GPU is asked for by the tuple (API 1.4, RC-490): the zero
+// ceiling is sent as 0, never dropped as unset, with the generation and an
+// exact vCPU and memory size.
+func TestSessionCreateAsksForAMachineWithNoGPU(t *testing.T) {
+	f := newFakeAPI(t, accepted)
+	code, _, stderr := f.run(t, "session", "create", "ubuntu:24.04", "--name", "build", "--no-ssh",
+		"--max-gpus", "0", "--min-vcpus", "16", "--max-vcpus", "16", "--min-memory", "64", "--max-memory", "64",
+		"--cpu-gen", "TURIN")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr)
+	}
+	gpu, _ := json.Marshal(f.only(t).Body["gpu"])
+	want := `{"cpu_generation":["TURIN"],"max_gpu_count":0,"max_memory_gb":64,"max_vcpus":16,"min_memory_gb":64,"min_vcpus":16}`
+	if string(gpu) != want {
+		t.Fatalf("gpu\n got %s\nwant %s", gpu, want)
+	}
+}
+
+// Which selectors are enough is the API's rule (Convention 51), so the CLI
+// sends a request the API decides on instead of refusing it on a list of its
+// own — which turned away a vCPU-only request the API accepts.
+func TestSessionCreateLeavesTheSelectorRuleToTheAPI(t *testing.T) {
+	f := newFakeAPI(t, accepted)
+	if code, _, stderr := f.run(t, "session", "create", "img", "--name", "n", "--no-ssh", "--min-vcpus", "16"); code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr)
+	}
+	if n := len(f.requests()); n != 1 {
+		t.Fatalf("made %d requests, want 1", n)
+	}
+}
+
+func TestAvailabilityListsMachinesWithNoGPU(t *testing.T) {
+	f := newFakeAPI(t, `{"gpu_models":[{"name":"CPU","vram_gb":0,"skus":[
+		{"sku":"CPU_TURIN_16V_64M","architecture":"-","cpu_generation":"TURIN","gpu_count":0,"vcpus":16,"memory_gb":64,"available":true,"from_hourly_rate":0.23,"currency":"EUR","listings":[{"location":"FI-3","hourly_rate":0.23,"available":true}]}]}]}`)
+	code, out, errOut := f.run(t, "availability", "--max-gpus", "0", "--cpu-gen", "turin")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, errOut)
+	}
+	if q := f.only(t).Query; q != "cpu_generation=turin&max_gpu_count=0" {
+		t.Errorf("query %q", q)
+	}
+	row := strings.Fields(strings.Split(strings.TrimSpace(out), "\n")[1])
+	if row[5] != "CPU_TURIN_16V_64M" || row[6] != "TURIN" {
+		t.Errorf("the ARCH column does not carry the CPU generation: %q", row)
+	}
+}
+
+// Unset is not zero: without --max-gpus nothing is sent, so GPU listings stay
+// the default and CPU is never listed by accident.
+func TestAvailabilityWithoutMaxGPUsSendsNoCeiling(t *testing.T) {
+	f := newFakeAPI(t, `{"gpu_models":[]}`)
+	if code, _, errOut := f.run(t, "availability"); code != 0 {
+		t.Fatalf("exit %d: %s", code, errOut)
+	}
+	if q := f.only(t).Query; q != "" {
+		t.Errorf("query %q, want none", q)
 	}
 }
