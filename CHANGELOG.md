@@ -5,8 +5,9 @@ minor release may change the Go functions, and says so here.
 
 ## Unreleased
 
-For platform API 1.5, which adds the key's `title` and `client_hint` to a registration's status
-(the portal shows them to the person approving). Older platforms omit them; nothing else changes.
+For platform API 1.5, which adds the key's `title`, `client_hint` and `key_fingerprint` to a
+registration's status, and keeps a completed or cancelled registration's state readable for 10
+minutes (the portal follows it). Older platforms omit them; nothing else changes.
 
 **Changed:**
 - `mimiry ssh register` (without `--pairing-code`): the question after the portal approval now
@@ -14,9 +15,11 @@ For platform API 1.5, which adds the key's `title` and `client_hint` to a regist
   add the key. Your two-factor code in the portal is the approval; the question is the check that
   nobody else approved your link with their account. The link message says to come back to the
   terminal.
+- When the host already has a key, the message saying how to make the new key the default stands
+  apart, set off by rules, with the command on its own line.
 
 **Added:**
-- `RegistrationStatus.Title` and `.ClientHint`.
+- `RegistrationStatus.Title`, `.ClientHint` and `.KeyFingerprint`.
 
 ## v0.9.0
 

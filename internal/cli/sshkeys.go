@@ -64,6 +64,9 @@ commands, unless one is set already.
   mimiry ssh register --title "Laptop" --generate ~/.ssh/mimiry_laptop
   mimiry --key ~/.ssh/id_ed25519 ssh register --title "Laptop"`
 
+// noticeRule sets apart a line the user must act on.
+const noticeRule = "------------------------------------------------------------"
+
 // keyUsableWait bounds the wait for a registered key to sign in: the
 // platform adds it asynchronously, normally within seconds.
 const keyUsableWait = 90 * time.Second
@@ -202,7 +205,9 @@ func runSSHRegister(e *env, fs *flag.FlagSet, args []string) (err error) {
 	if saved {
 		fmt.Fprintf(e.stdout, "It is now this host's key for the next commands.\n")
 	} else {
-		fmt.Fprintf(e.stdout, "This host already has a key set; `mimiry --key %s auth` makes this one the key instead.\n", e.key)
+		// Owner, 12-17: easy to miss as one line, so it stands apart.
+		fmt.Fprintf(e.stdout, "\n%s\nA default host key is already set! To change default to the new key, use:\n\n  mimiry --key %s auth\n%s\n",
+			noticeRule, e.key, noticeRule)
 	}
 	return nil
 }

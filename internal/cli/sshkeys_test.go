@@ -138,7 +138,7 @@ func TestSSHRegisterGeneratesAKeyRegistersItAndRemembersIt(t *testing.T) {
 	second := filepath.Join(t.TempDir(), "second")
 	code, out, errOut = runCLI("--host", host, "ssh", "register", "--title", "Desktop",
 		"--generate", second, "--pairing-code", "ABCD-EFGH")
-	if code != 0 || !strings.Contains(out, "already has a key set") {
+	if code != 0 || !strings.Contains(out, "A default host key is already set!") || !strings.Contains(out, "  mimiry --key "+second+" auth\n") {
 		t.Fatalf("exit %d\nstdout: %s\nstderr: %s", code, out, errOut)
 	}
 	cfg, _ = mimiry.LoadConfig()

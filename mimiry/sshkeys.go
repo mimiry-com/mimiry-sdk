@@ -96,6 +96,8 @@ type RegistrationStatus struct {
 	// registration; the portal shows them to the person confirming.
 	Title      string `json:"title,omitempty"`
 	ClientHint string `json:"client_hint,omitempty"`
+	// KeyFingerprint is the submitted key's, once the client has submitted it.
+	KeyFingerprint string `json:"key_fingerprint,omitempty"`
 }
 
 // RegistrationResult is a completed registration. The key is added to the
