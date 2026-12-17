@@ -28,7 +28,6 @@ type fakeRegistrar struct {
 
 	mu         sync.Mutex
 	regs       map[string]*fakeReg
-	pairing    string // the one pairing code the portal handed out
 	added      map[string]bool
 	addAfter   int // sign-ins refused after the key was added, as the add is async
 	signIns    int
@@ -39,9 +38,14 @@ type fakeRegistrar struct {
 type fakeReg struct {
 	state     RegistrationState
 	email     string
+	code      string // the confirmation code the portal showed (RC-492)
+	tries     int
 	pub       string
 	challenge []byte
 }
+
+// testCode is the confirmation code portalConfirms shows.
+const testCode = "ABCD-EF23"
 
 func newFakeRegistrar(t *testing.T) (*fakeRegistrar, *httptest.Server) {
 	f := &fakeRegistrar{t: t, regs: map[string]*fakeReg{}, added: map[string]bool{}, namespaceT: registrationNamespace}
@@ -74,10 +78,6 @@ func (f *fakeRegistrar) serve(w http.ResponseWriter, r *http.Request) {
 		var body map[string]string
 		json.NewDecoder(r.Body).Decode(&body)
 		f.lastInit = body
-		if body["tmp_pub"] != "" && body["tmp_pub"] != f.pairing {
-			f.reply(w, 404, map[string]string{"error": "unknown or expired tmp_pub — re-run portal prepare"})
-			return
-		}
 		id := "reg-" + strings.Repeat("a", len(f.regs)+1)
 		f.regs[id] = &fakeReg{state: RegistrationInitiated}
 		f.reply(w, 201, map[string]any{"registration_id": id, "verify_url": "https://portal.test/verify/" + id,
@@ -110,6 +110,20 @@ func (f *fakeRegistrar) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		var body map[string]string
 		json.NewDecoder(r.Body).Decode(&body)
+		if body["confirmation_code"] == "" {
+			f.reply(w, 400, map[string]string{"error": "confirmation_code is required"})
+			return
+		}
+		if body["confirmation_code"] != reg.code {
+			reg.tries++
+			left := 5 - reg.tries
+			if left <= 0 {
+				reg.state = RegistrationFailed
+				left = 0
+			}
+			f.reply(w, 403, map[string]any{"error": "the code does not match the one the portal shows", "attempts_left": left})
+			return
+		}
 		if _, _, _, _, err := ssh.ParseAuthorizedKey([]byte(body["public_key"])); err != nil {
 			f.reply(w, 400, map[string]string{"error": err.Error()})
 			return
@@ -166,7 +180,7 @@ func (f *fakeRegistrar) verify(reg *fakeReg, sigB64 string) error {
 func (f *fakeRegistrar) portalConfirms(id, email string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.regs[id].state, f.regs[id].email = RegistrationPortalVerified, email
+	f.regs[id].state, f.regs[id].email, f.regs[id].code = RegistrationPortalVerified, email, testCode
 }
 
 func TestRegistrationRegistersTheClientsKeyAndItSignsIn(t *testing.T) {
@@ -184,8 +198,8 @@ func TestRegistrationRegistersTheClientsKeyAndItSignsIn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if reg.VerifyURL == "" || reg.Paired {
-		t.Fatalf("a standalone registration has a verify URL and is not paired: %+v", reg)
+	if reg.VerifyURL == "" {
+		t.Fatalf("a registration has a verify URL: %+v", reg)
 	}
 	if f.lastInit["title"] != "Laptop" || !strings.HasPrefix(f.lastInit["client_hint"], "mimiry-sdk-go/") {
 		t.Fatalf("init body = %v", f.lastInit)
@@ -203,7 +217,14 @@ func TestRegistrationRegistersTheClientsKeyAndItSignsIn(t *testing.T) {
 		t.Fatalf("the confirmed account is not reported: %+v", st)
 	}
 
-	res, err := c.SSHKeys().CompleteRegistration(ctx, reg.ID)
+	// RC-492: a wrong code is its own error, with the tries left, and the
+	// right one still completes.
+	_, err = c.SSHKeys().CompleteRegistration(ctx, reg.ID, "ZZZZ-ZZZZ")
+	var wrong *ConfirmationCodeError
+	if !errors.As(err, &wrong) || wrong.AttemptsLeft != 4 {
+		t.Fatalf("a wrong code: err = %v", err)
+	}
+	res, err := c.SSHKeys().CompleteRegistration(ctx, reg.ID, testCode)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -220,23 +241,26 @@ func TestRegistrationRegistersTheClientsKeyAndItSignsIn(t *testing.T) {
 	}
 }
 
-func TestPairedRegistrationSendsTheCodeAndAnUnknownCodeIsExplained(t *testing.T) {
+// RC-492: without the code there is nothing to send; at the last wrong code
+// the registration has failed, and the error says so.
+func TestCompleteNeedsTheConfirmationCode(t *testing.T) {
 	f, srv := newFakeRegistrar(t)
-	f.pairing = "ABCD-EFGH"
 	c := newTestClient(t, srv, genKey(t), nil)
 	ctx := context.Background()
-
-	reg, err := c.SSHKeys().StartRegistration(ctx, StartRegistrationRequest{Title: "Laptop", PairingCode: "ABCD-EFGH"})
+	reg, err := c.SSHKeys().StartRegistration(ctx, StartRegistrationRequest{Title: "Laptop"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reg.Paired || f.lastInit["tmp_pub"] != "ABCD-EFGH" {
-		t.Fatalf("paired = %v, init body = %v", reg.Paired, f.lastInit)
+	f.portalConfirms(reg.ID, "user@example.com")
+	if _, err := c.SSHKeys().CompleteRegistration(ctx, reg.ID, " "); err == nil || !strings.Contains(err.Error(), "confirmation code") {
+		t.Fatalf("no code: err = %v", err)
 	}
-
-	_, err = c.SSHKeys().StartRegistration(ctx, StartRegistrationRequest{Title: "Laptop", PairingCode: "WRONG"})
-	if err == nil || !strings.Contains(err.Error(), "pairing code") || !IsNotFound(err) {
-		t.Fatalf("an unknown pairing code: err = %v", err)
+	var wrong *ConfirmationCodeError
+	for i := 0; i < 5; i++ {
+		_, err = c.SSHKeys().CompleteRegistration(ctx, reg.ID, "ZZZZ-ZZZZ")
+	}
+	if !errors.As(err, &wrong) || wrong.AttemptsLeft != 0 || !strings.Contains(err.Error(), "failed") {
+		t.Fatalf("the last wrong code: err = %v", err)
 	}
 }
 
@@ -282,7 +306,7 @@ func TestCompleteRefusesToSignInAnotherNamespace(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.portalConfirms(reg.ID, "user@example.com")
-	_, err = c.SSHKeys().CompleteRegistration(ctx, reg.ID)
+	_, err = c.SSHKeys().CompleteRegistration(ctx, reg.ID, testCode)
 	if err == nil || !strings.Contains(err.Error(), "namespace") {
 		t.Fatalf("a challenge in another namespace must not be signed: err = %v", err)
 	}
@@ -296,7 +320,7 @@ func TestCompleteBeforeThePortalConfirmedIsRefused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.SSHKeys().CompleteRegistration(ctx, reg.ID); !hasStatus(err, http.StatusConflict) {
+	if _, err := c.SSHKeys().CompleteRegistration(ctx, reg.ID, testCode); !hasStatus(err, http.StatusConflict) {
 		t.Fatalf("err = %v", err)
 	}
 }
@@ -307,7 +331,7 @@ func TestCompleteNeedsAKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.SSHKeys().CompleteRegistration(context.Background(), "reg-a"); !errors.Is(err, ErrNoKey) {
+	if _, err := c.SSHKeys().CompleteRegistration(context.Background(), "reg-a", testCode); !errors.Is(err, ErrNoKey) {
 		t.Fatalf("err = %v", err)
 	}
 }

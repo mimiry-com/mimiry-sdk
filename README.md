@@ -92,7 +92,7 @@ mimiry session create nvcr.io/nvidia/pytorch:24.01-py3 \
     --name train --gpu A100 --volume data:/mnt/data --wait
 ```
 
-No key on your account yet? Register one from the terminal; you confirm it in the portal, with
+No key on your account yet? Register one from the terminal; you approve it in the portal, with
 your two-factor code or a code sent by email:
 
 ```
@@ -100,9 +100,9 @@ mimiry ssh register --title "Laptop" --generate ~/.ssh/mimiry_laptop   # a new k
 mimiry --key ~/.ssh/id_ed25519 ssh register --title "Laptop"           # or one you have
 ```
 
-It prints a link to open, shows which account confirmed it and asks before adding the key, then
-signs in with the key. When the portal shows a pairing code, add `--pairing-code <code>` and
-confirm in that portal tab instead.
+It prints a link to open. Once you approve, the page shows a confirmation code: type it into the
+terminal, and the key is added and signs in. Never give that code to anyone; whoever has it can
+add their key to your account.
 
 `mimiry help` lists every command, and `mimiry <command> --help` describes one. Without
 `--ssh-key-id` or `--ssh-public-key`, a session lets in the key you signed in with.

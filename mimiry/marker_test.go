@@ -91,7 +91,7 @@ var markerCalls = map[string]func(context.Context, *Client){
 		c.SSHKeys().StartRegistration(ctx, StartRegistrationRequest{Title: "Laptop"})
 	},
 	"SSHKeysService.RegistrationStatus":   func(ctx context.Context, c *Client) { c.SSHKeys().RegistrationStatus(ctx, "reg-1") },
-	"SSHKeysService.CompleteRegistration": func(ctx context.Context, c *Client) { c.SSHKeys().CompleteRegistration(ctx, "reg-1") },
+	"SSHKeysService.CompleteRegistration": func(ctx context.Context, c *Client) { c.SSHKeys().CompleteRegistration(ctx, "reg-1", "ABCD-EF23") },
 	"SSHKeysService.CancelRegistration":   func(ctx context.Context, c *Client) { c.SSHKeys().CancelRegistration(ctx, "reg-1") },
 }
 

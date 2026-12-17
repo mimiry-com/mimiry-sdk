@@ -3,10 +3,12 @@ package mimiry
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"golang.org/x/crypto/ssh"
@@ -24,16 +26,18 @@ const registrationNamespace = "mimiry-key-registration"
 // Registration is a device flow, because the key being registered is often
 // the caller's first credential: nothing here needs a token.
 //
-//  1. StartRegistration. The answer carries a verify URL, unless the
-//     registration was paired with the portal by the code it shows.
-//  2. The person confirms it in the portal, signed in, with their two-factor
-//     code or an emailed code. WaitRegistrationVerified waits for that.
-//  3. CompleteRegistration submits the client's key and proves it holds the
-//     private half, by signing the server's challenge.
+//  1. StartRegistration. The answer carries a verify URL to show.
+//  2. The person approves it there, signed in, with their two-factor code or
+//     an emailed code; the portal then shows them a confirmation code.
+//     WaitRegistrationVerified waits for the approval.
+//  3. CompleteRegistration submits the client's key with the confirmation
+//     code the person types, and proves it holds the private half by signing
+//     the server's challenge. The code is what ties this client to the person
+//     who approved: the registration ID alone cannot finish (RC-492).
 //  4. WaitKeyUsable signs in with the new key, which works once the platform
 //     has added it.
 //
-// The registration ID is the only credential for steps 1 to 3. It expires
+// The registration ID authenticates steps 1 to 3. It expires
 // 10 minutes after it was created, or after the portal confirmed it.
 type SSHKeysService struct{ c *Client }
 
@@ -60,10 +64,6 @@ const (
 type StartRegistrationRequest struct {
 	// Title names the key on the account ("Laptop 2026").
 	Title string `json:"title"`
-	// PairingCode is the code the portal shows when the registration is
-	// started from there. With it, only the person who asked the portal for
-	// the code can confirm this registration, there, and no verify URL is used.
-	PairingCode string `json:"pairing_code,omitempty"`
 	// ClientHint says what is registering, for the portal's confirmation.
 	// Empty means this library's name and version.
 	ClientHint string `json:"client_hint,omitempty"`
@@ -72,14 +72,12 @@ type StartRegistrationRequest struct {
 // Registration is a started registration.
 type Registration struct {
 	ID string `json:"registration_id"`
-	// VerifyURL is where the person confirms it. Not used when paired.
+	// VerifyURL is where the person approves it; the portal then shows
+	// them the confirmation code CompleteRegistration needs.
 	VerifyURL string    `json:"verify_url"`
 	ExpiresAt time.Time `json:"expires_at"`
 	// StatusURL is the path RegistrationStatus reads.
 	StatusURL string `json:"status_url"`
-	// Paired reports that it was started with a pairing code: the person
-	// confirms it in the portal tab that showed the code.
-	Paired bool `json:"paired"`
 }
 
 // RegistrationStatus is a registration as read.
@@ -144,20 +142,13 @@ func (s *SSHKeysService) StartRegistration(ctx context.Context, req StartRegistr
 		hint = "mimiry-sdk-go/" + Version
 	}
 	body := map[string]string{"title": req.Title, "client_hint": hint}
-	if req.PairingCode != "" {
-		body["tmp_pub"] = req.PairingCode
-	}
 	var r Registration
 	if err := s.c.send(ctx, http.MethodPost, "/api/auth/v1/ssh-keys/register/init", nil, body, nil, &r); err != nil {
-		if IsNotFound(err) && req.PairingCode != "" {
-			return nil, fmt.Errorf("mimiry: the portal does not know that pairing code, or it expired (it lasts 10 minutes); ask the portal for a new one: %w", err)
-		}
 		return nil, err
 	}
 	if r.ID == "" {
 		return nil, errors.New("mimiry: the server started a registration without an ID")
 	}
-	r.Paired = req.PairingCode != ""
 	return &r, nil
 }
 
@@ -215,13 +206,37 @@ func (s *SSHKeysService) WaitRegistrationVerified(ctx context.Context, id string
 	}
 }
 
-// CompleteRegistration submits the client's public key to a confirmed
-// registration and proves the client holds its private half, by signing the
+// ConfirmationCodeError is a confirmation code the server did not accept.
+// Ask the person again while AttemptsLeft is above 0; at 0 the registration
+// has failed and a new one must be started.
+type ConfirmationCodeError struct {
+	AttemptsLeft int
+	Err          error
+}
+
+func (e *ConfirmationCodeError) Error() string {
+	if e.AttemptsLeft <= 0 {
+		return "mimiry: the confirmation code did not match, too many times; the registration has failed. Start a new one"
+	}
+	return fmt.Sprintf("mimiry: the confirmation code does not match the one the portal shows (%d tries left)", e.AttemptsLeft)
+}
+
+func (e *ConfirmationCodeError) Unwrap() error { return e.Err }
+
+// CompleteRegistration submits the client's public key to an approved
+// registration, with the confirmation code the portal showed the person who
+// approved it, and proves the client holds the private half by signing the
 // server's challenge. On success the key is being added to the account.
-func (s *SSHKeysService) CompleteRegistration(ctx context.Context, id string) (*RegistrationResult, error) {
+//
+// A wrong code is *ConfirmationCodeError; the call can be repeated with
+// another code while it has tries left.
+func (s *SSHKeysService) CompleteRegistration(ctx context.Context, id, confirmationCode string) (*RegistrationResult, error) {
 	signer := s.c.signer
 	if signer == nil {
 		return nil, ErrNoKey
+	}
+	if strings.TrimSpace(confirmationCode) == "" {
+		return nil, errors.New("mimiry: a registration is completed with the confirmation code the portal shows after it is approved")
 	}
 	authorizedKey := string(ssh.MarshalAuthorizedKey(signer.PublicKey()))
 	authorizedKey = authorizedKey[:len(authorizedKey)-1] // MarshalAuthorizedKey ends in "\n"
@@ -230,7 +245,17 @@ func (s *SSHKeysService) CompleteRegistration(ctx context.Context, id string) (*
 		Challenge string `json:"challenge"`
 		Algorithm string `json:"algorithm"`
 	}
-	if err := s.registrationCall(ctx, http.MethodPost, id, "/submit-key", map[string]string{"public_key": authorizedKey}, &challenge); err != nil {
+	submit := map[string]string{"public_key": authorizedKey, "confirmation_code": confirmationCode}
+	if err := s.registrationCall(ctx, http.MethodPost, id, "/submit-key", submit, &challenge); err != nil {
+		var apiErr *APIError
+		if errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusForbidden {
+			var left struct {
+				AttemptsLeft *int `json:"attempts_left"`
+			}
+			if json.Unmarshal(apiErr.Raw, &left) == nil && left.AttemptsLeft != nil {
+				return nil, &ConfirmationCodeError{AttemptsLeft: *left.AttemptsLeft, Err: err}
+			}
+		}
 		if hasStatus(err, http.StatusConflict) {
 			return nil, fmt.Errorf("mimiry: the server refused the key for this registration (already on the account, or the registration is not confirmed): %w", err)
 		}

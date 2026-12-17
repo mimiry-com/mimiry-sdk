@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -28,8 +29,11 @@ type registrar struct {
 	submitted string // the public key submitted
 	added     map[string]bool
 	cancelled []string
-	paired    string // the tmp_pub sent, if any
+	codes     []string // the confirmation codes submitted (RC-492)
 }
+
+// portalCode is the confirmation code the fake portal showed.
+const portalCode = "ABCD-EF23"
 
 func newRegistrar(t *testing.T) (*registrar, string) {
 	t.Helper()
@@ -52,12 +56,17 @@ func newRegistrar(t *testing.T) (*registrar, string) {
 			}
 			io.WriteString(w, `{"access_token":"tok","expires_in":300,"user_id":"u-1","email":"user@example.com"}`)
 		case p == base+"init":
-			f.paired = body["tmp_pub"]
 			w.WriteHeader(201)
 			io.WriteString(w, `{"registration_id":"reg-1","verify_url":"https://portal.test/verify/reg-1","expires_at":"2030-01-01T00:00:00Z"}`)
 		case p == base+"reg-1/status":
 			io.WriteString(w, `{"registration_id":"reg-1","state":"portal_verified","expires_at":"2030-01-01T00:00:00Z","verified_user_id":"u-1","verified_user_email":"user@example.com"}`)
 		case p == base+"reg-1/submit-key":
+			f.codes = append(f.codes, body["confirmation_code"])
+			if body["confirmation_code"] != portalCode {
+				w.WriteHeader(403)
+				fmt.Fprintf(w, `{"error":"the code does not match the one the portal shows","attempts_left":%d}`, 5-len(f.codes))
+				return
+			}
 			f.submitted = body["public_key"]
 			io.WriteString(w, `{"challenge":"`+base64.StdEncoding.EncodeToString([]byte("nonce"))+`","algorithm":"mimiry-key-registration"}`)
 		case p == base+"reg-1/prove-ownership":
@@ -84,8 +93,13 @@ func newRegistrar(t *testing.T) (*registrar, string) {
 }
 
 func runCLI(args ...string) (int, string, string) {
+	return runCLIWithInput("", args...)
+}
+
+// runCLIWithInput is runCLI with what the person types.
+func runCLIWithInput(input string, args ...string) (int, string, string) {
 	var out, errOut bytes.Buffer
-	code := Run(context.Background(), args, strings.NewReader(""), &out, &errOut)
+	code := Run(context.Background(), args, strings.NewReader(input), &out, &errOut)
 	return code, out.String(), errOut.String()
 }
 
@@ -93,13 +107,13 @@ func TestSSHRegisterGeneratesAKeyRegistersItAndRemembersIt(t *testing.T) {
 	f, host := newRegistrar(t)
 	keyPath := filepath.Join(t.TempDir(), "keys", "mimiry_laptop")
 
-	code, out, errOut := runCLI("--host", host, "ssh", "register", "--title", "Laptop",
-		"--generate", keyPath, "--pairing-code", "ABCD-EFGH")
+	code, out, errOut := runCLIWithInput(portalCode+"\n", "--host", host, "ssh", "register", "--title", "Laptop",
+		"--generate", keyPath)
 	if code != 0 {
 		t.Fatalf("exit %d\nstdout: %s\nstderr: %s", code, out, errOut)
 	}
-	if f.paired != "ABCD-EFGH" {
-		t.Fatalf("the pairing code was not sent: %q", f.paired)
+	if !strings.Contains(errOut, "https://portal.test/verify/reg-1") || !strings.Contains(errOut, "Confirmation code shown in the portal") {
+		t.Fatalf("the link or the question for the code is missing: %s", errOut)
 	}
 	if !strings.Contains(out, `Added "Laptop" to user@example.com`) || !strings.Contains(out, "now this host's key") {
 		t.Fatalf("stdout: %s", out)
@@ -130,14 +144,14 @@ func TestSSHRegisterGeneratesAKeyRegistersItAndRemembersIt(t *testing.T) {
 
 	// A second key does not replace the one already remembered, and an
 	// existing key file is never overwritten.
-	code, _, errOut = runCLI("--host", host, "ssh", "register", "--title", "Laptop",
-		"--generate", keyPath, "--pairing-code", "ABCD-EFGH")
+	code, _, errOut = runCLIWithInput(portalCode+"\n", "--host", host, "ssh", "register", "--title", "Laptop",
+		"--generate", keyPath)
 	if code == 0 || !strings.Contains(errOut, "never overwritten") {
 		t.Fatalf("an existing key file was not refused: exit %d, %s", code, errOut)
 	}
 	second := filepath.Join(t.TempDir(), "second")
-	code, out, errOut = runCLI("--host", host, "ssh", "register", "--title", "Desktop",
-		"--generate", second, "--pairing-code", "ABCD-EFGH")
+	code, out, errOut = runCLIWithInput(portalCode+"\n", "--host", host, "ssh", "register", "--title", "Desktop",
+		"--generate", second)
 	if code != 0 || !strings.Contains(out, "A default host key is already set!") || !strings.Contains(out, "  mimiry --key "+second+" auth\n") {
 		t.Fatalf("exit %d\nstdout: %s\nstderr: %s", code, out, errOut)
 	}
@@ -147,31 +161,36 @@ func TestSSHRegisterGeneratesAKeyRegistersItAndRemembersIt(t *testing.T) {
 	}
 }
 
-func TestSSHRegisterAsksBeforeAddingToTheAccountThatConfirmed(t *testing.T) {
+// RC-492: the code the portal showed is what finishes the registration. A
+// wrong one is asked again, with the tries left; none typed adds nothing and
+// cancels the registration.
+func TestSSHRegisterAsksForTheConfirmationCode(t *testing.T) {
 	f, host := newRegistrar(t)
 	keyPath := filepath.Join(t.TempDir(), "k")
 
-	// Not paired, no terminal, no --yes: the account is shown, nothing is
-	// added, and the registration is cancelled.
-	code, out, errOut := runCLI("--host", host, "ssh", "register", "--title", "Laptop", "--generate", keyPath)
-	if code == 0 {
-		t.Fatalf("a link-confirmed key was added without asking\nstdout: %s", out)
-	}
-	if !strings.Contains(errOut, "https://portal.test/verify/reg-1") || !strings.Contains(errOut, "Approved in the portal by user@example.com") ||
-		!strings.Contains(errOut, "come back here") {
-		t.Fatalf("stderr: %s", errOut)
-	}
-	if !strings.Contains(errOut, "--yes") || !strings.Contains(errOut, "is not on your account") {
-		t.Fatalf("stderr does not say what to do, or that the new key is unregistered: %s", errOut)
-	}
-	if f.submitted != "" || len(f.cancelled) != 1 {
-		t.Fatalf("submitted %q, cancelled %v", f.submitted, f.cancelled)
-	}
-
-	// --yes adds it, to the account named.
-	code, out, errOut = runCLI("--host", host, "--key", keyPath, "ssh", "register", "--title", "Laptop", "--yes")
+	code, out, errOut := runCLIWithInput("ZZZZ-ZZZZ\n"+portalCode+"\n", "--host", host, "ssh", "register", "--title", "Laptop", "--generate", keyPath)
 	if code != 0 {
 		t.Fatalf("exit %d\nstdout: %s\nstderr: %s", code, out, errOut)
+	}
+	if !strings.Contains(errOut, "does not match") || !strings.Contains(errOut, "4 tries left") {
+		t.Fatalf("a wrong code was not explained: %s", errOut)
+	}
+	if len(f.codes) != 2 || f.codes[1] != portalCode {
+		t.Fatalf("codes submitted: %v", f.codes)
+	}
+
+	// Nothing typed: no key added, the registration cancelled, and the new
+	// key file named as unregistered.
+	f2, host2 := newRegistrar(t)
+	code, out, errOut = runCLI("--host", host2, "ssh", "register", "--title", "Laptop", "--generate", filepath.Join(t.TempDir(), "k2"))
+	if code == 0 {
+		t.Fatalf("a key was added with no code typed\nstdout: %s", out)
+	}
+	if !strings.Contains(errOut, "no confirmation code") || !strings.Contains(errOut, "is not on your account") {
+		t.Fatalf("stderr: %s", errOut)
+	}
+	if f2.submitted != "" || len(f2.cancelled) != 1 {
+		t.Fatalf("submitted %q, cancelled %v", f2.submitted, f2.cancelled)
 	}
 }
 

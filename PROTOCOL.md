@@ -134,15 +134,16 @@ ends the operation `failed`. `orgs.wait_operation` follows it to the outcome.
 | `orgs.accept_invitation` | `token` | Accepted. |
 | `orgs.operation` | `id` | `{request_id, status, result, error, created_at, updated_at}`. Kept for 15 minutes. |
 | `orgs.wait_operation` | `id`, `interval_seconds`, `not_found_grace_seconds` | The completed operation; on failure, kind `failed`. |
-| `ssh_keys.register_start` | `title`, `pairing_code`, `client_hint` | `{registration_id, verify_url, expires_at, status_url, paired}`. Needs no key. Show `verify_url`, unless `paired`: then the person confirms in the portal tab that showed the code. |
+| `ssh_keys.register_start` | `title`, `client_hint` | `{registration_id, verify_url, expires_at, status_url}`. Needs no key. Show `verify_url`: the person approves there, and the portal then shows them the confirmation code. |
 | `ssh_keys.register_status` | `id` | `{registration_id, state, expires_at, next_action, verified_user_id, verified_user_email}`. Needs no key. |
 | `ssh_keys.register_wait_verified` | `id`, `interval_seconds` | The registration once the portal confirmed it, naming the account; on an ended one, kind `registration`. Needs no key. Writes progress lines when asked. |
-| `ssh_keys.register_complete` | `id` | Submits the request's key and proves it holds it: `{state, ssh_key_request_id, ssh_key_status_url, fingerprint, authorized_key}`. Check `verified_user_email` first, unless paired: anyone signed in can open a verify URL. |
+| `ssh_keys.register_complete` | `id`, `confirmation_code` | Submits the request's key with the code the person typed, and proves it holds the key: `{state, ssh_key_request_id, ssh_key_status_url, fingerprint, authorized_key}`. A wrong code: kind `registration`, code `wrong_confirmation_code`, `details.attempts_left`; ask again while it is above 0. |
 | `ssh_keys.register_cancel` | `id` | `{}`. A registration already gone is not an error. |
 | `ssh_keys.wait_usable` | `interval_seconds` | Signs in with the request's key until the platform accepts it (it adds a registered key asynchronously); answers as `auth.sign_in`. Set `timeout_seconds`. |
 
 **SSH-key registration** is a device flow, so it is several calls: `register_start`, then
-`register_wait_verified` while the person confirms in the portal, then `register_complete` and
+`register_wait_verified` while the person approves in the portal, then ask them for the
+confirmation code the portal shows and `register_complete` with it, and
 `ssh_keys.wait_usable` with `key` naming the key being registered. Only those two use the key, and
 nothing here writes a key file.
 

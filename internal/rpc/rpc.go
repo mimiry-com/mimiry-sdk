@@ -191,6 +191,7 @@ func classify(err error) *Error {
 		vFailed   *mimiry.VolumeFailedError
 		oFailed   *mimiry.OperationFailedError
 		rEnded    *mimiry.RegistrationEndedError
+		rCode     *mimiry.ConfirmationCodeError
 	)
 	e := &Error{Message: err.Error()}
 	switch {
@@ -204,6 +205,9 @@ func classify(err error) *Error {
 		e.Kind, e.Resource = "failed", oFailed.Operation
 	case errors.As(err, &rEnded):
 		e.Kind, e.Code, e.Resource = "registration", string(rEnded.Status.State), rEnded.Status
+	case errors.As(err, &rCode):
+		e.Kind, e.Code = "registration", "wrong_confirmation_code"
+		e.Details, _ = json.Marshal(map[string]int{"attempts_left": rCode.AttemptsLeft})
 	case errors.Is(err, mimiry.ErrRegistrationGone):
 		e.Kind, e.Code = "registration", "gone"
 	case errors.Is(err, context.DeadlineExceeded):

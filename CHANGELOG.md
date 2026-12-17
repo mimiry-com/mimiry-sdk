@@ -3,23 +3,31 @@
 Each release of the Go library and the `mimiry` command. Versions follow semver; before v1.0.0, a
 minor release may change the Go functions, and says so here.
 
-## Unreleased
+## v0.10.0
 
-For platform API 1.5, which adds the key's `title`, `client_hint` and `key_fingerprint` to a
-registration's status, and keeps a completed or cancelled registration's state readable for 10
-minutes (the portal follows it). Older platforms omit them; nothing else changes.
+For platform API 1.5. **Registering a key needs the confirmation code** (RC-492): after you approve
+in the portal, the page shows a code, and `mimiry ssh register` asks for it. Whoever only has the
+link can no longer finish a registration. v0.9.0's `ssh register` stops working against API 1.5
+(the platform asks it to update); everything else in v0.9.0 keeps working.
+
+**Changed (breaking, Go):**
+- `SSHKeysService.CompleteRegistration(ctx, id, confirmationCode)` takes the code; a wrong one is
+  `*ConfirmationCodeError` with `AttemptsLeft`.
+- `StartRegistrationRequest.PairingCode` and `Registration.Paired` are gone: pairing is retired,
+  every registration is approved at its verify URL.
 
 **Changed:**
-- `mimiry ssh register` (without `--pairing-code`): the question after the portal approval now
-  asks whether the account that approved is yours ("Is <email> your account?"), not whether to
-  add the key. Your two-factor code in the portal is the approval; the question is the check that
-  nobody else approved your link with their account. The link message says to come back to the
-  terminal.
+- `mimiry ssh register` asks for the confirmation code (a wrong one is asked again, with the tries
+  left) and no longer asks whether the approving account is yours. `--pairing-code` and `--yes`
+  are gone.
+- rpc: `ssh_keys.register_complete` takes `confirmation_code`; a wrong code is kind
+  `registration`, code `wrong_confirmation_code`, with `details.attempts_left`.
+  `ssh_keys.register_start` takes no `pairing_code`.
 - When the host already has a key, the message saying how to make the new key the default stands
   apart, set off by rules, with the command on its own line.
 
 **Added:**
-- `RegistrationStatus.Title`, `.ClientHint` and `.KeyFingerprint`.
+- `RegistrationStatus.Title`, `.ClientHint` and `.KeyFingerprint` (API 1.5).
 
 ## v0.9.0
 

@@ -2,9 +2,10 @@ package rpc
 
 import "github.com/mimiry-com/mimiry-sdk/mimiry"
 
-// The SSH-key registration ops (RC-453). Registration is a device flow, so
-// these are steps, each its own call: the caller shows the verify URL, and
-// decides, from the confirmed account, whether to complete. The request's
+// The SSH-key registration ops (RC-453, RC-492). Registration is a device
+// flow, so these are steps, each its own call: the caller shows the verify
+// URL, waits for the approval, and completes with the confirmation code the
+// portal showed the person who approved. The request's
 // key is the key being registered; only register_complete and
 // ssh_keys.wait_usable use it.
 func init() {
@@ -28,9 +29,19 @@ func init() {
 		}
 		return cl.c.SSHKeys().WaitRegistrationVerified(cl.ctx, p.ID, p.options(cl))
 	}
-	ops["ssh_keys.register_complete"] = registrationOp(func(cl *call, id string) (any, error) {
-		return cl.c.SSHKeys().CompleteRegistration(cl.ctx, id)
-	})
+	ops["ssh_keys.register_complete"] = func(cl *call) (any, error) {
+		var p struct {
+			ID               string `json:"id"`
+			ConfirmationCode string `json:"confirmation_code"`
+		}
+		if err := cl.decodeID(&p, &p.ID); err != nil {
+			return nil, err
+		}
+		if p.ConfirmationCode == "" {
+			return nil, &usageError{"params: confirmation_code is required (the code the portal shows after the person approves)"}
+		}
+		return cl.c.SSHKeys().CompleteRegistration(cl.ctx, p.ID, p.ConfirmationCode)
+	}
 	ops["ssh_keys.register_cancel"] = registrationOp(func(cl *call, id string) (any, error) {
 		return struct{}{}, cl.c.SSHKeys().CancelRegistration(cl.ctx, id)
 	})

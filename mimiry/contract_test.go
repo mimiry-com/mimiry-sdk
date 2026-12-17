@@ -130,7 +130,6 @@ func jsonFields(t reflect.Type) map[string]bool {
 var exceptions = map[string]string{
 	"LogsOptions.timestamps": "deprecated in the document and has no effect; the SDK does not send it",
 
-	"Registration.paired":               "set by the library from the request (a pairing code was sent), not read from the answer",
 	"RegistrationResult.fingerprint":    "the registered key's fingerprint, from the client's own key",
 	"RegistrationResult.authorized_key": "the registered public key, from the client's own key",
 }

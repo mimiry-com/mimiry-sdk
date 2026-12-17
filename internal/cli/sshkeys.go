@@ -1,8 +1,9 @@
 package cli
 
 // `ssh register`: adding an SSH key to the account from a terminal (RC-453).
-// The person confirms it in the portal; this command proves it holds the
-// key, and then signs in with it.
+// The person approves it in the portal, which then shows them a confirmation
+// code; they type it here (RC-492). The code is what ties this terminal to
+// the person who approved: someone who only has the link cannot finish.
 
 import (
 	"bufio"
@@ -21,7 +22,6 @@ import (
 	"time"
 
 	"golang.org/x/crypto/ssh"
-	"golang.org/x/term"
 
 	"github.com/mimiry-com/mimiry-sdk/mimiry"
 )
@@ -35,8 +35,6 @@ func init() {
 			flags: func(fs *flag.FlagSet) {
 				fs.String("title", "", "the key's name on your account")
 				fs.String("generate", "", "create a new Ed25519 key at this path, and register it")
-				fs.String("pairing-code", "", "the code the portal shows, when you started from the portal")
-				fs.Bool("yes", false, "do not ask to check the account that approved (for scripts)")
 				fs.Duration("timeout", 10*time.Minute, "give up waiting for the portal after this long")
 			},
 			run: runSSHRegister,
@@ -49,14 +47,10 @@ The key is the one --key names (a private key, or its .pub when ssh-agent
 holds it), or a new one --generate creates. --generate refuses a path that
 exists, and writes the private key readable only by you.
 
-Without --pairing-code, this prints a link: open it, sign in, and approve
-with your two-factor code (or a code sent by email). Then come back here: the
-command shows which account approved, and asks you to check it is yours before
-the key goes to it. Anyone signed in can open the link, so this is where
-you would notice someone else's account.
-
-With --pairing-code, it pairs with the portal tab that showed the code, and
-you confirm there.
+This prints a link: open it, sign in, and approve with your two-factor code
+(or a code sent by email). The page then shows a confirmation code: type it
+here when asked. Never give that code to anyone; whoever has it can add
+their key to your account.
 
 Once added, the key signs in, and it becomes this host's key for the next
 commands, unless one is set already.
@@ -77,8 +71,6 @@ func runSSHRegister(e *env, fs *flag.FlagSet, args []string) (err error) {
 	}
 	title := strings.TrimSpace(fs.Lookup("title").Value.String())
 	generate := fs.Lookup("generate").Value.String()
-	pairing := strings.TrimSpace(fs.Lookup("pairing-code").Value.String())
-	yes := boolFlag(fs, "yes")
 	timeout := durationFlag(fs, "timeout")
 
 	switch {
@@ -114,9 +106,8 @@ func runSSHRegister(e *env, fs *flag.FlagSet, args []string) (err error) {
 	keys := c.SSHKeys()
 
 	reg, err := keys.StartRegistration(e.ctx, mimiry.StartRegistrationRequest{
-		Title:       title,
-		PairingCode: pairing,
-		ClientHint:  fmt.Sprintf("mimiry %s (%s)", mimiry.Version, runtime.GOOS),
+		Title:      title,
+		ClientHint: fmt.Sprintf("mimiry %s (%s)", mimiry.Version, runtime.GOOS),
 	})
 	if err != nil {
 		return err
@@ -132,11 +123,7 @@ func runSSHRegister(e *env, fs *flag.FlagSet, args []string) (err error) {
 		}
 	}()
 
-	if reg.Paired {
-		fmt.Fprintf(e.stderr, "\nPaired with the portal. Confirm there, in the tab that showed the code.\nWaiting…\n")
-	} else {
-		fmt.Fprintf(e.stderr, "\nOpen this link, sign in, and approve with your two-factor code:\n\n  %s\n\nThen come back here to check the account. Waiting…\n", reg.VerifyURL)
-	}
+	fmt.Fprintf(e.stderr, "\nOpen this link, sign in, and approve with your two-factor code:\n\n  %s\n\nThe page then shows a confirmation code to type here. Waiting…\n", reg.VerifyURL)
 
 	wctx, cancel := contextWithTimeout(e.ctx, timeout)
 	defer cancel()
@@ -148,32 +135,32 @@ func runSSHRegister(e *env, fs *flag.FlagSet, args []string) (err error) {
 		return err
 	}
 
-	// A paired registration was confirmed by whoever asked the portal for the
-	// code, so the account is already the one meant. A link can be opened by
-	// anyone signed in: say which account confirmed, and ask.
-	if !reg.Paired {
-		who := st.VerifiedUserEmail
-		if who == "" {
-			return errors.New("the server did not say which account confirmed the registration; the key was not added")
-		}
-		fmt.Fprintf(e.stderr, "\nApproved in the portal by %s.\n", who)
-		if !yes {
-			if !term.IsTerminal(int(os.Stdin.Fd())) {
-				return errors.New("there is no terminal to ask on: pass --yes to add the key to " + who)
-			}
-			// RC-453 (owner, 12-16): the code in the portal is the account's
-			// consent; this asks the person at the terminal a different
-			// question, whether that account is theirs. A key added to
-			// someone else's account signs this terminal in to it.
-			fmt.Fprintf(e.stderr, "Is %s your account? The key goes to it. [y/N] ", who)
-			answer, _ := bufio.NewReader(e.stdin).ReadString('\n')
-			if a := strings.ToLower(strings.TrimSpace(answer)); a != "y" && a != "yes" {
-				return errors.New("cancelled; the key was not added. If that is not your account, someone else opened your link: run the command again, and keep the new link to yourself")
-			}
-		}
+	if st.VerifiedUserEmail != "" {
+		fmt.Fprintf(e.stderr, "\nApproved in the portal by %s.\n", st.VerifiedUserEmail)
 	}
 
-	res, err := keys.CompleteRegistration(e.ctx, reg.ID)
+	// RC-492: the code is typed by the person who approved, read from the
+	// terminal (or stdin). A wrong one is asked again while it has tries left.
+	in := bufio.NewReader(e.stdin)
+	var res *mimiry.RegistrationResult
+	for {
+		fmt.Fprintf(e.stderr, "Confirmation code shown in the portal: ")
+		line, rerr := in.ReadString('\n')
+		code := strings.TrimSpace(line)
+		if code == "" {
+			if rerr != nil {
+				return errors.New("no confirmation code was typed; the key was not added")
+			}
+			continue
+		}
+		res, err = keys.CompleteRegistration(e.ctx, reg.ID, code)
+		var wrong *mimiry.ConfirmationCodeError
+		if errors.As(err, &wrong) && wrong.AttemptsLeft > 0 {
+			fmt.Fprintf(e.stderr, "That code does not match the one the portal shows (%d tries left).\n", wrong.AttemptsLeft)
+			continue
+		}
+		break
+	}
 	if err != nil {
 		return err
 	}

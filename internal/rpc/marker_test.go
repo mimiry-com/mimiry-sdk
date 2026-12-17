@@ -80,7 +80,7 @@ var opParams = map[string]string{
 	"ssh_keys.register_start":         `{"title":"Laptop"}`,
 	"ssh_keys.register_status":        `{"id":"reg-1"}`,
 	"ssh_keys.register_wait_verified": `{"id":"reg-1"}`,
-	"ssh_keys.register_complete":      `{"id":"reg-1"}`,
+	"ssh_keys.register_complete":      `{"id":"reg-1","confirmation_code":"ABCD-EF23"}`,
 	"ssh_keys.register_cancel":        `{"id":"reg-1"}`,
 	"ssh_keys.wait_usable":            `{}`,
 }
