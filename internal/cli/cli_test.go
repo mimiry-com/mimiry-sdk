@@ -463,3 +463,22 @@ func TestAvailabilityWithoutMaxGPUsSendsNoCeiling(t *testing.T) {
 		t.Errorf("query %q, want none", q)
 	}
 }
+
+// A suggested command names the host this one used (owner, 12-18): without
+// it, the next shell or a machine that knows several hosts goes elsewhere.
+func TestSuggestedCommandNamesTheHost(t *testing.T) {
+	t.Setenv("MIMIRY_HOST", "")
+	if got := (&env{}).mimiryCmd(); got != "mimiry" {
+		t.Fatalf("no host named: %q", got)
+	}
+	if got := (&env{host: "trunk"}).mimiryCmd(); got != "mimiry --host trunk" {
+		t.Fatalf("--host trunk: %q", got)
+	}
+	t.Setenv("MIMIRY_HOST", "trunk")
+	if got := (&env{}).mimiryCmd(); got != "mimiry --host trunk" {
+		t.Fatalf("MIMIRY_HOST=trunk: %q", got)
+	}
+	if got := (&env{host: "platform"}).mimiryCmd(); got != "mimiry --host platform" {
+		t.Fatalf("--host wins over MIMIRY_HOST: %q", got)
+	}
+}

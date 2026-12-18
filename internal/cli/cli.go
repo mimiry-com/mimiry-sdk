@@ -119,6 +119,26 @@ func bind(g *env, ce *cmdline.Env) *env {
 	return &env{ctx: ce.Ctx, stdin: ce.Stdin, stdout: ce.Stdout, stderr: ce.Stderr, host: g.host, key: g.key, json: g.json}
 }
 
+// mimiryCmd is how to run mimiry against the host this command used, for a
+// command we suggest: with --host when the host was named (--host or
+// MIMIRY_HOST), because without it the suggestion may reach another host, or
+// none on a machine that has signed in to several (owner, 12-18).
+func (e *env) mimiryCmd() string {
+	if h := firstNonEmpty(e.host, os.Getenv("MIMIRY_HOST")); h != "" {
+		return "mimiry --host " + h
+	}
+	return "mimiry"
+}
+
+func firstNonEmpty(vals ...string) string {
+	for _, v := range vals {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
 // client builds the library client, prompting for a passphrase when the key
 // needs one and there is a terminal to ask on.
 func (e *env) client() (*mimiry.Client, error) {

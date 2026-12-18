@@ -24,7 +24,8 @@ link can no longer finish a registration. v0.9.0's `ssh register` stops working 
   `registration`, code `wrong_confirmation_code`, with `details.attempts_left`.
   `ssh_keys.register_start` takes no `pairing_code`.
 - When the host already has a key, the message saying how to make the new key the default stands
-  apart, set off by rules, with the command on its own line.
+  apart, set off by rules, with the command on its own line. A command the CLI suggests names
+  `--host` when this one named a host (by `--host` or `MIMIRY_HOST`), so it reaches the same host.
 
 **Added:**
 - `RegistrationStatus.Title`, `.ClientHint` and `.KeyFingerprint` (API 1.5).

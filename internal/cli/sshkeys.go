@@ -170,7 +170,7 @@ func runSSHRegister(e *env, fs *flag.FlagSet, args []string) (err error) {
 	defer ucancel()
 	tok, err := keys.WaitKeyUsable(uctx, mimiry.WaitOptions{})
 	if err != nil {
-		return fmt.Errorf("%w. Check Settings → SSH Keys in the portal; if it is listed, `mimiry --key %s auth` signs in with it", err, e.key)
+		return fmt.Errorf("%w. Check Settings → SSH Keys in the portal; if it is listed, `%s --key %s auth` signs in with it", err, e.mimiryCmd(), e.key)
 	}
 
 	saved, err := rememberKeyIfNone(c.BaseURL(), e.key)
@@ -193,8 +193,8 @@ func runSSHRegister(e *env, fs *flag.FlagSet, args []string) (err error) {
 		fmt.Fprintf(e.stdout, "It is now this host's key for the next commands.\n")
 	} else {
 		// Owner, 12-17: easy to miss as one line, so it stands apart.
-		fmt.Fprintf(e.stdout, "\n%s\nA default host key is already set! To change default to the new key, use:\n\n  mimiry --key %s auth\n%s\n",
-			noticeRule, e.key, noticeRule)
+		fmt.Fprintf(e.stdout, "\n%s\nA default host key is already set! To change default to the new key, use:\n\n  %s --key %s auth\n%s\n",
+			noticeRule, e.mimiryCmd(), e.key, noticeRule)
 	}
 	return nil
 }
